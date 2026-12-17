@@ -521,7 +521,11 @@ function render() {
 function drawPlayer(p, t, fever) {
   const cos = G.o.cos || {}, x = PX + p.ox, y = p.y, big = G.giantT > 0 ? 1 + Math.min(1, G.giantT * 3, (G.o.job.v - G.giantT) * 4) * 0.8 : 1, hh = 104 * big;
   // 달리기 8컷: 달린 거리에 맞춰 넘긴다(슬로모션이면 천천히). 공중에서는 발을 뻗은 컷에 멈춘다
-  const fr = G.o.run ? G.o.run + 'f' + ((!p.ground || G.leap) ? 3 : 1 + Math.floor(G.cam / 26) % 8) : null;
+  // 슬라이드 컷(s1~s4)이 있는 친구는 미끄러질 때 그 컷: 처음 s1 → 그 뒤 s2~s4 를 돌린다
+  const hasSlide = G.o.run && ATLAS[G.o.run + 's1'];
+  if (p.slide) p.slideT = (p.slideT || 0) + 1; else p.slideT = 0;
+  const sf = hasSlide && p.slide ? G.o.run + 's' + (p.slideT < 5 ? 1 : 2 + Math.floor(G.cam / 40) % 3) : null;
+  const fr = sf || (G.o.run ? G.o.run + 'f' + ((!p.ground || G.leap) ? 3 : 1 + Math.floor(G.cam / 26) % 8) : null);
   const body = fr || G.o.ch;
   const air = !p.ground || G.leap, bob = air ? 0 : Math.sin(t * 15) * 3;
   if (cos.aura) { ctx.globalAlpha = 0.75 + Math.sin(t * 6) * 0.2; spr(cos.aura, x, y + 10, cos.aura === 'k32' ? 70 : 34); ctx.globalAlpha = 1; }
@@ -531,7 +535,8 @@ function drawPlayer(p, t, fever) {
   if (G.dashT > 0 || fever) for (let i = 1; i <= 3; i++) spr(body, x - i * 26, y + 4, hh, { alpha: 0.22 - i * 0.05 });
   if (G.inv > 0 && !fever && G.dashT <= 0 && G.phase === 'run' && Math.floor(t * 14) % 2) ctx.globalAlpha = 0.45;
   let sy = 1, sxs = 1, rot = 0.05, dy = 4 + bob;
-  if (p.slide) { sy = 0.55; sxs = 1.2; rot = -0.12; }
+  if (sf) { rot = 0; dy = 6; }
+  else if (p.slide) { sy = 0.55; sxs = 1.2; rot = -0.12; }
   else if (p.land > 0) { sy = 0.88; sxs = 1.1; }
   else if (air) { rot = clamp(p.vy / 2600, -0.3, 0.3); sy = 1.04; }
   else if (fr) { rot = 0.02; dy = 4; }

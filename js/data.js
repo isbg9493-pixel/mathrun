@@ -49,7 +49,7 @@ export const CHARS = [
   C('c12', '빛의 사제 온유', 2, 'heal', 'healer', 'r13'), C('c14', '그림자 닌자 밤', 2, 'jump', 'rogue', 'r06'), C('c18', '별 마법사 미르', 2, 'fever', 'mage'),
   C('c20', '강철 기사 철컥', 2, 'hp', 'knight'), C('c21', '태엽 로봇 똑딱', 2, 'coin', 'giant'), C('c26', '은발 현자 서리', 2, 'score', 'mage'),
   C('c28', '바람 발키리 휘', 2, 'fever', 'knight'), C('c30', '보랏빛 인어 라라', 2, 'magnet', 'fairy'), C('c33', '하늘 요정 포르르', 2, 'jump', 'archer'),
-  C('c02', '대마법사 할아범', 3, 'fever', 'mage', 'r02'), C('c09', '불꽃 정령 화르르', 3, 'score', 'spirit', 'r10'), C('c11', '바위 골렘 쿵', 3, 'hp', 'giant', 'r12'),
+  C('c02', '별빛 마법사 루미', 3, 'fever', 'mage', 'r02'), C('c09', '불꽃 정령 화르르', 3, 'score', 'spirit', 'r10'), C('c11', '바위 골렘 쿵', 3, 'hp', 'giant', 'r12'),
   C('c13', '달밤의 백작', 3, 'revive', 'rogue', 'r09'), C('c15', '불새 정령 이글', 3, 'fever', 'spirit'), C('c22', '바다 인어 물결', 3, 'magnet', 'fairy', 'r15'),
   C('c23', '황금 발키리 해나', 3, 'shield', 'knight'), C('c35', '그림자 고양이 까망', 3, 'coin', 'mage'),
   C('c01', '붉은 용기사 불꽃', 4, 'score', 'knight', 'r01'), C('c16', '불사조 피닉스', 4, 'revive', 'fairy'),

@@ -16,7 +16,8 @@
 | `js/rank.js` + `database.rules.json` | 이번 주 반 랭킹(선택). `config.js` 의 `RANK_FB` 가 비면 꺼짐 |
 | `js/sfx.js` | 효과음(WebAudio, 파일 없음) |
 | `js/atlas.js` + `assets/sprites.webp` | 그림 조각 좌표와 한 장 그림. **`tools/slice.py` 가 만든다(손으로 고치지 않기)** |
-| `tools/slice.py` | 스프라이트 시트 → 배경 지우기 → 한 장으로 모으기. `python3 tools/slice.py 모음시트.png 달리기시트.png` |
+| `tools/slice.py` | 스프라이트 시트 → 배경 지우기 → 한 장으로 모으기. `python3 tools/slice.py 모음시트.png 1차달리기시트.png 2차달리기·슬라이드시트.png` (2차 시트의 10명이 1차 것을 덮어씀) |
+| `fonts/` | 자체 호스팅 글꼴: `display.woff2`(Bagel Fat One — 제목·단추·숫자) · `body.woff2`(Pretendard 가변 — 문제·설명). 둘 다 KS X 1001 한글 2350자 + 기호로 잘라 넣음(pyftsubset). 드문 글자는 기기 글꼴로 보인다. 라이선스 파일 함께 |
 
 빌드 도구 없음. 고쳐서 푸시하면 GitHub Pages 에 그대로 올라간다. js/css 를 고치면 `index.html` 의 `?v=` 값을 올린다.
 
@@ -29,9 +30,16 @@
 6. 화면 글은 초등학생이 읽는 말로. 숫자 밸런스는 `data.js` 만 고친다.
 
 ## 3. 그림 이름
-- `c01~c35` 캐릭터(서 있는 그림) · `r01~r16` + `f1~f8` 달리기 8컷(`data.js` 의 `run`) · `j` 젤리·아이템 · `m` 맵 · `u` 강화 아이콘 · `k` 의상
+- `c01~c35` 캐릭터(서 있는 그림) · `r01~r16` + `f1~f8` 달리기 8컷(`data.js` 의 `run`) · `s1~s4` 슬라이드 4컷(2차 시트 10명: r01·02·03·04·05·06·07·09·10·14 — 미끄러질 때 s1 → s2~s4 반복, 없으면 몸을 납작하게) · `j` 젤리·아이템 · `m` 맵 · `u` 강화 아이콘 · `k` 의상
 - 달리기 컷이 있는 친구는 얼굴도 첫 컷을 쓴다(`face(id)`). 새 달리기 시트를 받으면 slice.py 를 다시 돌리고 `data.js` 의 `run` 만 붙인다.
 
-## 4. 고칠 때
+## 4. 디자인 시스템 (2026-12-17 밤 새 판, `css/style.css` 맨 위 주석)
+- 느낌: 보라빛 밤하늘(`#sky` — 모든 화면 뒤) 위에 두꺼운 잉크 선 + '아래로 밀린 잉크' 그림자(0 Npx 0 ink)를 두른 사탕 단추. 흐린 회색 그림자는 쓰지 않는다.
+- 색: 잉크 `#2b1747` · 레몬 `#ffd23a`(주 행동·금) · 풍선껌 `#ff5f9e`(제목 딱지) · 민트 `#2fd6a6`(맞음·통과) · 구름 `#fbf8ff`(종이) · 등급 회/파/보라/금.
+- 글자: Bagel(`--fd`) 은 흰색/레몬 + 잉크 테두리(`--stroke` 그림자 8방향). 문제 글은 Pretendard 800 — 분수가 깨지지 않게 Bagel 로 바꾸지 않는다.
+- 창 제목은 판 위쪽 테두리에 걸친 기울어진 풍선껌 딱지(`.ptitle`/`.ribbon`), 메뉴 창은 밤하늘 위로 끌어올린 종이 서랍(`.sheet`).
+- 화폐는 이모지 대신 그림 조각(`ICO_C`·`ICO_G`). 로비·창에 보이는 캐릭터는 `[data-run]` 으로 제자리 달리기(90ms 마다 컷 넘김).
+
+## 5. 고칠 때
 - `for f in js/*.js; do node --check $f; done`
 - 화면 확인: 형제 폴더에 wonri-engine 을 두고 위 폴더에서 `python3 -m http.server` → `/mathrun/`. 점검용 `window.__run()` 이 달리기 상태를 돌려준다.

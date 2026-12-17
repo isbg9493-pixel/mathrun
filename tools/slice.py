@@ -72,41 +72,51 @@ for name, (x, y, w, h) in out.items():
         if len(xs): crop = crop[ys.min():ys.max() + 1, xs.min():xs.max() + 1]; a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     tiles[name] = np.dstack([crop, a])
 
-# ── 달리기 컷 시트(16명 × 8컷): 줄마다 같은 틀로 잘라야 컷끼리 흔들리지 않는다 ──
-if len(sys.argv) > 2:
-    rim = cv2.imread(sys.argv[2]); RH, RW = rim.shape[:2]; rs = RW / 1659.0
+# ── 달리기 컷 시트: 줄마다 같은 틀로 잘라야 컷끼리 흔들리지 않는다 ──
+def cut_cell(rim, rbg, x0, y0, x1, y1):
+    crop = rim[y0:y1, x0:x1]; b = rbg[y0:y1, x0:x1]
+    hh, ww = b.shape; ff = np.zeros((hh + 2, ww + 2), np.uint8); canvas = (b * 255).copy()
+    for sx in range(0, ww, 2):
+        for sy in (0, hh - 1):
+            if canvas[sy, sx] == 255: cv2.floodFill(canvas, ff, (sx, sy), 128)
+    for sy in range(0, hh, 2):
+        for sx in (0, ww - 1):
+            if canvas[sy, sx] == 255: cv2.floodFill(canvas, ff, (sx, sy), 128)
+    a = np.where(canvas == 128, 0, 255).astype(np.uint8)
+    a = cv2.morphologyEx(a, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    # 부스러기(먼지·반짝이·칸 테두리) 지우기: 가장 큰 덩어리와 그만큼 큰 것만 남긴다
+    n, lab, stt, _ = cv2.connectedComponentsWithStats((a > 0).astype(np.uint8))
+    if n > 1:
+        big = 1 + int(np.argmax(stt[1:, 4])); keep = np.zeros_like(a)
+        for i in range(1, n):
+            if i == big or stt[i, 4] > 0.12 * stt[big, 4]: keep[lab == i] = 255
+        a = cv2.bitwise_and(a, keep)
+    return crop, cv2.GaussianBlur(a, (3, 3), 0)
+
+def cut_sheet(path, rows, ncol, X0, CW, ys, IN, tag):
+    """rows: 줄마다 붙일 이름(r01…), ys: 줄마다 (위, 아래). 앞 8칸 = f1~f8, 그 뒤 = s1~"""
+    rim = cv2.imread(path)
     rmn = rim.min(axis=2).astype(int); rmx = rim.max(axis=2).astype(int)
     rbg = ((rmn > 190) & ((rmx - rmn) < 40)).astype(np.uint8)
-    X0, CW, Y0, CH, IN = 262 * rs, 170.3 * rs, 161 * rs, 126.65 * rs, int(7 * rs)
-    for r in range(16):
-        cells = []
-        for c in range(8):
-            x0 = int(X0 + c * CW) + IN; x1 = int(X0 + (c + 1) * CW) - IN
-            y0 = int(Y0 + r * CH) + IN; y1 = int(Y0 + (r + 1) * CH) - IN
-            crop = rim[y0:y1, x0:x1]; b = rbg[y0:y1, x0:x1]
-            hh, ww = b.shape; ff = np.zeros((hh + 2, ww + 2), np.uint8); canvas = (b * 255).copy()
-            for sx in range(0, ww, 2):
-                for sy in (0, hh - 1):
-                    if canvas[sy, sx] == 255: cv2.floodFill(canvas, ff, (sx, sy), 128)
-            for sy in range(0, hh, 2):
-                for sx in (0, ww - 1):
-                    if canvas[sy, sx] == 255: cv2.floodFill(canvas, ff, (sx, sy), 128)
-            a = np.where(canvas == 128, 0, 255).astype(np.uint8)
-            a = cv2.morphologyEx(a, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-            # 작은 부스러기(먼지·반짝이·칸 테두리) 지우기: 가장 큰 덩어리와 그 가까이만 남긴다
-            n, lab, stt, _ = cv2.connectedComponentsWithStats((a > 0).astype(np.uint8))
-            if n > 1:
-                big = 1 + int(np.argmax(stt[1:, 4])); keep = np.zeros_like(a)
-                for i in range(1, n):
-                    if i == big or stt[i, 4] > 0.12 * stt[big, 4]: keep[lab == i] = 255
-                a = cv2.bitwise_and(a, keep)
-            a = cv2.GaussianBlur(a, (3, 3), 0)
-            cells.append((crop, a))
-        ys = [np.where(a > 20)[0] for _, a in cells]; xs = [np.where(a > 20)[1] for _, a in cells]
-        ya, yb = min(y.min() for y in ys), max(y.max() for y in ys) + 1
-        xa, xb = min(x.min() for x in xs), max(x.max() for x in xs) + 1
+    for rid, (ya0, ya1) in zip(rows, ys):
+        cells = [cut_cell(rim, rbg, int(X0 + c * CW) + IN, ya0 + IN, int(X0 + (c + 1) * CW) - IN, ya1 - IN) for c in range(ncol)]
+        ys_ = [np.where(a > 20)[0] for _, a in cells]; xs_ = [np.where(a > 20)[1] for _, a in cells]
+        ya, yb = min(y.min() for y in ys_), max(y.max() for y in ys_) + 1
+        xa, xb = min(x.min() for x in xs_), max(x.max() for x in xs_) + 1
         for c, (crop, a) in enumerate(cells):
-            tiles['r%02df%d' % (r + 1, c + 1)] = np.dstack([crop[ya:yb, xa:xb], a[ya:yb, xa:xb]])
+            name = rid + ('f%d' % (c + 1) if c < 8 else 's%d' % (c - 7))
+            tiles[name] = np.dstack([crop[ya:yb, xa:xb], a[ya:yb, xa:xb]])
+        print(tag, rid, 'ok')
+
+# ① 1차 달리기 시트(16명 × 8컷, 2026-12-17 오후)
+if len(sys.argv) > 2:
+    rs = 1752 / 1659.0
+    cut_sheet(sys.argv[2], ['r%02d' % (r + 1) for r in range(16)], 8, 262 * rs, 170.3 * rs,
+              [(int((161 + r * 126.65) * rs), int((161 + (r + 1) * 126.65) * rs)) for r in range(16)], int(7 * rs), 'sheet2')
+# ② 2차 달리기+슬라이드 시트(10명 × 달리기 8 + 슬라이드 4, 2026-12-17 밤) — 같은 친구는 이 그림으로 덮어쓴다
+if len(sys.argv) > 3:
+    cut_sheet(sys.argv[3], ['r01', 'r02', 'r03', 'r04', 'r05', 'r06', 'r07', 'r09', 'r10', 'r14'], 12, 37, 139.9,
+              [(244 + k * 210, 408 + k * 210) for k in range(10)], 6, 'sheet3')
 # 선반 채우기
 AW = 2048; x = y = rowh = 0; pos = {}
 for name in sorted(tiles, key=lambda n: (-tiles[n].shape[0], n)):

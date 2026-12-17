@@ -19,6 +19,8 @@ function sprStyle(name, h, maxW) {
   return `width:${a[2] * s}px;height:${a[3] * s}px;background-size:${AW * s}px ${AH * s}px;background-position:${-a[0] * s}px ${-a[1] * s}px`;
 }
 const sp = (name, h, maxW, cls = '') => `<i class="spr ${cls}" style="${sprStyle(name, h, maxW)}"></i>`;
+// 화폐 그림(글자 사이에 넣는 작은 아이콘)
+const ICO_C = sp('j21', 22), ICO_G = sp('j10', 22);
 function paint(root = document) {
   root.querySelectorAll('i[data-s]:not(.spr)').forEach((el) => { el.classList.add('spr'); el.style.cssText += ';' + sprStyle(el.dataset.s, +(el.dataset.h || 44)); });
 }
@@ -29,10 +31,19 @@ function heroHTML(ch, on, h) {
     ${on.aura ? `<span class="hx aura">${sp(on.aura, (on.aura === 'k32' ? 70 : 34) * k)}</span>` : ''}
     ${on.pet ? `<span class="hx pet">${sp(on.pet, 52 * k)}</span>` : ''}
     ${on.back ? `<span class="hx back" style="top:${h * 0.2}px">${sp(on.back, 74 * k)}</span>` : ''}
-    <span class="hx body">${sp(face(ch), h)}</span>
+    <span class="hx body"${CHAR[ch] && CHAR[ch].run ? ` data-run="${CHAR[ch].run}" data-h="${h}"` : ''}>${sp(face(ch), h)}</span>
     ${on.hat ? `<span class="hx hat" style="top:${-h * 0.14}px">${sp(on.hat, (on.hat === 'k20' ? 30 : 44) * k)}</span>` : ''}
   </div>`;
 }
+
+// 화면에 보이는 캐릭터는 제자리에서 달린다(달리기 8컷을 넘김)
+let runFrame = 0;
+setInterval(() => {
+  runFrame = (runFrame + 1) % 8;
+  document.querySelectorAll('.scr.on [data-run], #modal:not([hidden]) [data-run]').forEach((el) => {
+    const i = el.firstElementChild; if (i) i.style.cssText = sprStyle(el.dataset.run + 'f' + (runFrame + 1), +el.dataset.h);
+  });
+}, 90);
 
 // ───────── 공통 ─────────
 function show(id) { document.querySelectorAll('.scr').forEach((s) => s.classList.toggle('on', s.id === id)); }
@@ -40,13 +51,13 @@ let toastT = 0;
 function toast(msg, ms = 2200) { const t = $('toast'); t.innerHTML = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
 function modal(html) { $('modalBody').innerHTML = html; $('modal').hidden = false; paint($('modal')); return $('modalBody'); }
 function closeModal() { $('modal').hidden = true; $('modalBody').innerHTML = ''; }
-const rewardText = (r) => [r.coins ? `🪙 ${r.coins}` : '', r.gems ? `💎 ${r.gems}` : ''].filter(Boolean).join(' · ');
+const rewardText = (r) => [r.coins ? `${ICO_C} ${r.coins}` : '', r.gems ? `${ICO_G} ${r.gems}` : ''].filter(Boolean).join(' · ');
 function top() {
   for (const id of ['coins', 'coins2']) $(id).textContent = S.coins.toLocaleString();
   for (const id of ['gems', 'gems2']) $(id).textContent = S.gems.toLocaleString();
   const b = balance(); $('mklChip').hidden = b == null; if (b != null) $('mkl').textContent = b;
   $('dotMission').hidden = !missionDot(); $('dotGacha').hidden = S.day.free;
-  $('snd').textContent = S.sound ? '🔊' : '🔇';
+  $('snd').innerHTML = S.sound ? '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
 }
 const curChar = () => CHAR[S.cur] || CHAR[Object.keys(S.chars)[0]];
 
@@ -112,19 +123,21 @@ function starter() {
 // ───────── 로비 ─────────
 function lobbyDraw() {
   const c = curChar();
-  $('who').textContent = HUB.name ? '🙂 ' + HUB.name : '🙂 손님';
-  $('heroName').textContent = c ? c.name + ' · Lv.' + S.chars[c.id].lv : '';
-  $('hero').innerHTML = c ? heroHTML(c.id, S.cos.on, 190) : '';
+  $('who').querySelector('span').textContent = HUB.name || '손님';
+  $('heroName').textContent = c ? c.name : '';
+  $('heroJob').textContent = c ? 'Lv.' + S.chars[c.id].lv + ' ' + JOBS[c.job].name + ' · ' + JOBS[c.job].skill : '';
+  const hh = Math.max(150, Math.min(300, Math.round(window.innerHeight * 0.34)));
+  $('hero').innerHTML = c ? heroHTML(c.id, S.cos.on, hh) : '';
   top();
 }
 function lobby(first) {
   rollDay(); show('lobby'); lobbyDraw();
   if (first) {
     const a = attend();
-    if (a) { modal(`<h2 class="ribbon">출석 ${a.day}일째!</h2><p class="big">${rewardText(a.reward)}</p><p>7일 연속이면 💎 10개!</p><button class="btn gold" id="mOk">받기</button>`); $('mOk').onclick = () => { sfx.coin(); closeModal(); top(); }; }
+    if (a) { modal(`<h2 class="ribbon">출석 ${a.day}일째!</h2><p class="big">${rewardText(a.reward)}</p><p>7일 연속이면 ${ICO_G} 10개!</p><button class="btn gold" id="mOk">받기</button>`); $('mOk').onclick = () => { sfx.coin(); closeModal(); top(); }; }
   }
 }
-document.querySelectorAll('.menu').forEach((b) => { b.onclick = () => { unlock(); sfx.tap(); page(b.dataset.go); }; });
+document.querySelectorAll('.tile[data-go]').forEach((b) => { b.onclick = () => { unlock(); sfx.tap(); page(b.dataset.go); }; });
 $('go').onclick = () => { unlock(); sfx.tap(); page('stage'); };
 $('pgBack').onclick = () => { sfx.tap(); lobby(); };
 $('snd').onclick = () => { S.sound = !S.sound; setSound(S.sound); save(); top(); unlock(); sfx.tap(); };
@@ -161,8 +174,8 @@ async function pgStage(body) {
     if (u.term !== term) { term = u.term; html += `<h3>${esc(u.termName)}</h3>`; }
     const st = S.stages[u.id] || {}, th = THEMES[i % THEMES.length];
     html += `<button class="stageCard" data-u='${esc(JSON.stringify({ id: u.id, title: u.title, th: i % THEMES.length }))}'>
-      ${sp(th.bg, 64, 0, 'thumb')}<span class="t"><b>${esc(u.title)}</b><small>${th.name}${st.best ? ' · 최고 ' + st.best.toLocaleString() : ''}</small></span>
-      <span class="stars">${[1, 2, 3].map((n) => `<i class="${(st.stars || 0) >= n ? 'on' : ''}">★</i>`).join('')}</span>${st.pass ? '<em class="pass">통과</em>' : ''}</button>`;
+      ${sp(th.bg, 62, 92, 'thumb')}<span class="t"><b>${esc(u.title)}</b>
+      <span class="stars">${[1, 2, 3].map((n) => `<i class="${(st.stars || 0) >= n ? 'on' : ''}">★</i>`).join('')}<small>${st.best ? '최고 ' + st.best.toLocaleString() : th.name}</small></span></span>${st.pass ? '<em class="pass">통과</em>' : ''}</button>`;
   });
   $('stList').innerHTML = html || '<p>이 학년은 아직 달릴 단원이 없어요.</p>';
 }
@@ -170,11 +183,11 @@ async function pgStage(body) {
 // 뽑기
 function pgGacha(body) {
   const have = Object.keys(S.chars).length;
-  body.innerHTML = `<p class="center">모은 친구 <b>${have}</b> / ${CHARS.length} · 이미 있는 친구가 나오면 <b>조각</b>이 되어 레벨을 올릴 수 있어요.</p><div class="cards3">${Object.entries(GACHA).map(([k, g]) => `
+  body.innerHTML = `<p class="hint">모은 친구 <b>${have}</b> / ${CHARS.length} · 이미 있는 친구가 나오면 <b>조각</b>이 되어 레벨을 올릴 수 있어요.</p><div class="cards3">${Object.entries(GACHA).map(([k, g]) => `
     <div class="card gach ${k}">${sp(g.icon, 90)}<b>${g.name}</b>
       <small>${Object.entries(g.rate).map(([r, v]) => `<span style="color:${RAR[r].color}">${RAR[r].name} ${v}%</span>`).join(' · ')}</small>
-      <div class="row">${k === 'coin' && !S.day.free ? `<button class="btn gold" data-k="${k}" data-n="0">오늘의 무료!</button>` : `<button class="btn gold" data-k="${k}" data-n="1">1번 · ${g.cur === 'coins' ? '🪙' : '💎'}${g.cost}</button>`}
-      <button class="btn" data-k="${k}" data-n="10">10번 · ${g.cur === 'coins' ? '🪙' : '💎'}${g.cost * 10}</button></div></div>`).join('')}</div>`;
+      <div class="row">${k === 'coin' && !S.day.free ? `<button class="btn gold" data-k="${k}" data-n="0">오늘의 무료!</button>` : `<button class="btn gold" data-k="${k}" data-n="1">1번 · ${g.cur === 'coins' ? ICO_C : ICO_G}${g.cost}</button>`}
+      <button class="btn" data-k="${k}" data-n="10">10번 · ${g.cur === 'coins' ? ICO_C : ICO_G}${g.cost * 10}</button></div></div>`).join('')}</div>`;
   body.onclick = (e) => {
     const b = e.target.closest('[data-k]'); if (!b) return;
     const g = GACHA[b.dataset.k], n = +b.dataset.n;
@@ -211,7 +224,7 @@ function charInfo(id) {
     <div class="skillBox">${sp(JOBS[c.job].icon, 40)}<span><b>특수 스킬 · ${JOBS[c.job].skill}</b><small>${JOBS[c.job].text}</small></span></div>
     <p><b>${sk.name}</b> · ${sk.text(skillVal(c, o.lv))}${max ? '' : ` → <b>${sk.text(skillVal(c, o.lv + 1))}</b>`}</p>
     <div class="row"><button class="btn" id="mNo">닫기</button>
-    ${max ? '' : `<button class="btn" id="mUp">레벨 업 · 🪙${cost.coins} + 조각 ${cost.shards}</button>`}
+    ${max ? '' : `<button class="btn" id="mUp">레벨 업 · ${ICO_C}${cost.coins} + 조각 ${cost.shards}</button>`}
     ${S.cur === id ? '' : '<button class="btn gold" id="mSel">이 친구로!</button>'}</div>`);
   $('mNo').onclick = closeModal;
   if ($('mSel')) $('mSel').onclick = () => { S.cur = id; save(); sfx.ok(); closeModal(); repaint(); };
@@ -226,7 +239,7 @@ function charInfo(id) {
 function pgUpgrade(body) {
   body.innerHTML = `<div class="list">${UPS.map((u) => { const l = S.up[u.id], max = l >= MAX_UP; return `<div class="rowCard">${sp(u.icon, 56)}<span class="t"><b>${u.name} <small>Lv.${l}</small></b><small>${u.text(l)}${max ? '' : ' → <b>' + u.text(l + 1) + '</b>'}</small>
     <span class="pips">${Array.from({ length: MAX_UP }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span></span>
-    ${max ? '<em class="pass">최고</em>' : `<button class="btn gold" data-up="${u.id}">🪙${upCost(l)}</button>`}</div>`; }).join('')}</div>`;
+    ${max ? '<em class="pass">최고</em>' : `<button class="btn gold" data-up="${u.id}">${ICO_C}${upCost(l)}</button>`}</div>`; }).join('')}</div>`;
   body.onclick = (e) => {
     const b = e.target.closest('[data-up]'); if (!b) return;
     const id = b.dataset.up;
@@ -240,7 +253,7 @@ function pgCloset(body) {
   const c = curChar();
   body.innerHTML = `<div class="closet"><div class="preview">${heroHTML(c.id, S.cos.on, 200)}</div><div class="shelf">${Object.entries(SLOTS).map(([slot, name]) => `<h3>${name}</h3><div class="grid items">${COSTUMES.filter((k) => k.slot === slot).map((k) => {
     const own = S.cos.own[k.id], on = S.cos.on[slot] === k.id;
-    return `<button class="card ${on ? 'cur' : ''}" data-k="${k.id}">${sp(k.id, 50, 70)}<b>${k.name}</b><small>${on ? '입는 중' : own ? '입기' : (k.cur === 'coins' ? '🪙' : '💎') + k.cost}</small></button>`;
+    return `<button class="card ${on ? 'cur' : ''}" data-k="${k.id}">${sp(k.id, 50, 70)}<b>${k.name}</b><small>${on ? '입는 중' : own ? '입기' : (k.cur === 'coins' ? ICO_C : ICO_G) + k.cost}</small></button>`;
   }).join('')}</div>`).join('')}</div></div>`;
   body.onclick = (e) => {
     const b = e.target.closest('[data-k]'); if (!b) return;
@@ -304,7 +317,7 @@ async function play(unit) {
     paintIcon: (el, name) => { el.classList.add('spr'); el.style.cssText = sprStyle(name, 44); },
     canContinue: () => new Promise((res) => {
       if (S.coins < CONTINUE_COST) return res(false);
-      modal(`<h2 class="ribbon">조금만 더!</h2><p>코인으로 다시 일어나 이어 달릴까요?</p><div class="row"><button class="btn" id="mNo">그만하기</button><button class="btn gold" id="mYes">이어 달리기 · 🪙${CONTINUE_COST}</button></div>`);
+      modal(`<h2 class="ribbon">조금만 더!</h2><p>코인으로 다시 일어나 이어 달릴까요?</p><div class="row"><button class="btn" id="mNo">그만하기</button><button class="btn gold" id="mYes">이어 달리기 · ${ICO_C}${CONTINUE_COST}</button></div>`);
       $('mNo').onclick = () => { closeModal(); res(false); };
       $('mYes').onclick = () => { pay('coins', CONTINUE_COST); save(); closeModal(); sfx.item(); res(true); };
     }),
@@ -339,10 +352,10 @@ async function result(unit, r, st) {
   r.clear ? sfx.win() : sfx.hmm();
   $('resBody').innerHTML = `<h2 class="ribbon">${pass ? '단원 통과!' : r.clear ? '완주 성공!' : '여기까지 달렸어!'}</h2>
     <div class="resTop">${heroHTML(S.cur, S.cos.on, 120)}<div><div class="stars big">${[1, 2, 3].map((n) => `<i class="${stars >= n ? 'on' : ''}" style="animation-delay:${n * 0.25}s">★</i>`).join('')}</div>
-    <p class="score">${r.score.toLocaleString()}${newBest ? ' <span class="new">최고!</span>' : ''}</p></div></div>
+    <p class="score res">${r.score.toLocaleString()}${newBest ? ' <span class="new">최고!</span>' : ''}</p></div></div>
     <div class="resGrid"><span>한 번에 맞힌 문제<b>${r.firstOk} / ${r.total}</b></span><span>가장 긴 연속 정답<b>${r.maxCombo}</b></span><span>먹은 젤리<b>${r.jellies}</b></span><span>피버 타임<b>${r.fevers}번</b></span></div>
-    <p class="big">🪙 +${coins}${gems ? ' · 💎 +' + gems : ''}${mkl && mkl.got ? ' · 💰 +' + mkl.got + ' MKL' : ''}</p>
-    ${pass ? '' : `<p>한 번에 ${PASS_OK}개를 맞히고 결승선에 닿으면 단원 통과예요.</p>`}
+    <div class="gain"><span>${ICO_C}+${coins}</span>${gems ? `<span>${ICO_G}+${gems}</span>` : ''}${mkl && mkl.got ? `<span>${sp('u27', 24)}+${mkl.got} MKL</span>` : ''}</div>
+    ${pass ? '' : `<p class="hint">한 번에 ${PASS_OK}개를 맞히고 결승선에 닿으면 단원 통과예요.</p>`}
     ${again.length ? `<div class="again"><h3>다시 보면 좋은 문제</h3>${again.map((l) => `<div class="wq"><span>${l.text}</span><b>→ ${esc(String(l.answer))}</b></div>`).join('')}</div>` : ''}
     <div class="row"><button class="btn" id="rLobby">로비로</button><button class="btn gold" id="rAgain">새 문제로 한 번 더!</button></div>`;
   paint($('resBody')); pretty($('resBody').querySelector('.again'));
