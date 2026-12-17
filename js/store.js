@@ -1,12 +1,12 @@
 // 저장 — 이 기기(localStorage)에 학생마다 따로. 화면 코드는 S(지금 저장값)와 save()만 쓴다.
-import { CHAR, MAX_STAR, starCost, MISSIONS, ATTEND, DUP_SHARDS, GACHA_RATE, PITY, CHARS, UNLOCKS, VILLAGES, OLD_REFUND } from './data.js';
+import { CHAR, MAX_STAR, starCost, MISSIONS, ATTEND, DUP_SHARDS, GACHA_RATE, PITY, CHARS, UNLOCKS, VILLAGES, OLD_REFUND, PETS, PET_EGG, PET_MAX } from './data.js';
 
 const KEY = (who) => 'mathrun_save_' + who;
 const pad2 = (n) => String(n).padStart(2, '0');
 export const today = (d = new Date()) => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
 
 const fresh = () => ({
-  v: 2, coins: 300, gems: 5, chars: {}, cur: '', tix: {}, unl: {}, up: { hp: 0, magnet: 0, fever: 0, coin: 0, jelly: 0 },
+  v: 2, coins: 300, gems: 5, chars: {}, cur: '', tix: {}, unl: {}, pets: {}, pet: '', up: { hp: 0, magnet: 0, fever: 0, coin: 0, jelly: 0 },
   stages: {}, day: { d: '', ok: 0, jelly: 0, fever: 0, pass: 0, claimed: {}, tix: {} },
   att: { last: '', streak: 0 }, grade: '', pity: 0, sound: true, stats: { runs: 0, best: 0, streak: 0 }, round: {},
 });
@@ -19,12 +19,14 @@ export function load(id) {
   let raw = null;
   try { raw = JSON.parse(localStorage.getItem(KEY(who)) || 'null'); } catch (e) {}
   const f = fresh();
-  S = raw && raw.v >= 1 ? { ...f, ...raw, tix: { ...raw.tix }, unl: { ...raw.unl }, up: { ...f.up, ...raw.up }, day: { ...f.day, ...raw.day }, att: { ...f.att, ...raw.att }, stats: { ...f.stats, ...raw.stats } } : f;
+  S = raw && raw.v >= 1 ? { ...f, ...raw, tix: { ...raw.tix }, unl: { ...raw.unl }, pets: { ...raw.pets }, up: { ...f.up, ...raw.up }, day: { ...f.day, ...raw.day }, att: { ...f.att, ...raw.att }, stats: { ...f.stats, ...raw.stats } } : f;
   S.migrated = 0;
   // 옷장을 없앴다(2026-12-17): 예전에 산 옷은 한 벌에 보석 5개로 돌려준다
   const worn = Object.keys((S.cos && S.cos.own) || {}).length;
   if (worn) { S.gems += worn * 5; S.migrated += worn * 5; save(); }
   delete S.cos;
+  // 🐾 펫: 처음엔 아기 고양이를 선물로
+  if (!Object.keys(S.pets).length) { S.pets.p01 = { lv: 1 }; S.pet = 'p01'; }
   // 예전 판(컷 그림 친구 c01~c46) → 관절 친구로 바뀜: 예전 친구는 보석으로 돌려주고 첫 친구를 다시 고른다
   if (raw && raw.v === 1) {
     let gems = 0;
@@ -93,6 +95,18 @@ export function earnTix(vil, unitId, n, dayMax) {
   S.day.tix[unitId] = used + 1; S.tix[vil] = (S.tix[vil] || 0) + n; return n;
 }
 export const tixAll = () => VILLAGES.reduce((a, v) => a + (S.tix[v] || 0), 0);
+
+// 🥚 펫 알 깨기(보석은 부르는 쪽이 먼저 낸다) → { pet, isNew, lv, gems(다 키운 펫이면 돌려준 보석) }
+export function rollPet() {
+  const tot = Object.values(PET_EGG.rate).reduce((a, b) => a + b, 0);
+  let r = Math.random() * tot, rar = 1;
+  for (const [k, v] of Object.entries(PET_EGG.rate)) { rar = +k; if ((r -= v) < 0) break; }
+  const ps = PETS.filter((p) => p.rar === rar), pet = ps[Math.floor(Math.random() * ps.length)];
+  const o = S.pets[pet.id];
+  if (!o) { S.pets[pet.id] = { lv: 1 }; if (!S.pet) S.pet = pet.id; return { pet, isNew: true, lv: 1 }; }
+  if (o.lv < PET_MAX) { o.lv++; return { pet, isNew: false, lv: o.lv }; }
+  S.gems += PET_EGG.dupMax; return { pet, isNew: false, lv: o.lv, gems: PET_EGG.dupMax };
+}
 
 // 성급: 저장값이 없으면(예전 저장) 처음 별
 export const starOf = (id) => (S.chars[id] && S.chars[id].st) || (CHAR[id] ? CHAR[id].rar : 1);

@@ -120,7 +120,7 @@ export function poseRun(t, k = 1) {
   const p = t * Math.PI * 2, s = Math.sin(p), c = Math.cos(p), lift = (v) => Math.max(0, v);
   return {
     _lift: -Math.abs(Math.sin(p)) * 26 * k,
-    pelvis: 4 * k, torso: 6 + 3 * Math.sin(p * 2) * k, head: -4 - 2 * Math.sin(p * 2) * k, scarf: -10 + 8 * Math.sin(p * 2),
+    pelvis: 3 * k, torso: 3 + 2 * Math.sin(p * 2) * k, head: -5 - 2 * Math.sin(p * 2) * k, scarf: -10 + 8 * Math.sin(p * 2),
     tail: -8 + 14 * Math.sin(p * 2),
     fthigh: 90 - 38 * s * k, fcalf: 90 - 38 * s * k + 18 + 62 * lift(c) * k,
     bthigh: 90 + 38 * s * k, bcalf: 90 + 38 * s * k + 18 + 62 * lift(-c) * k,

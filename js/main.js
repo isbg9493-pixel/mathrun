@@ -1,7 +1,7 @@
 // 화면 흐름: boot → (login) → lobby ⇄ page(단원·뽑기·캐릭터·강화·옷장·미션·랭킹) → run → result → lobby
 import { ATLAS, PAGES as IMG_PAGES, SIZES, STEP } from './atlas.js';
-import { CHARS, CHAR, JOBS, FAMS, FAM_FX, famTier, famCount, MAX_STAR, starCost, starFx, starText, face, RAR, SKILLS, skillVal, STARTERS, MAX_LV, lvCost, VILLAGES, villageOf, UNLOCKS, GACHA_RATE, TIX_PASS, TIX_FIRST, TIX_DAY_UNIT, UPS, upCost, MAX_UP, THEMES, PASS_OK, CONTINUE_COST } from './data.js';
-import { S, load, save, give, pay, attend, addChar, starOf, starUp, rollGacha, missionState, missionDot, rollDay, unlocked, villageHave, earnTix, tixAll } from './store.js';
+import { CHARS, CHAR, JOBS, FAMS, FAM_FX, famTier, famCount, MAX_STAR, starCost, starFx, starText, face, RAR, SKILLS, skillVal, STARTERS, MAX_LV, lvCost, VILLAGES, villageOf, UNLOCKS, GACHA_RATE, TIX_PASS, TIX_FIRST, TIX_DAY_UNIT, UPS, upCost, MAX_UP, PETS, PET, PET_MAX, PET_EGG, petVal, THEMES, PASS_OK, CONTINUE_COST } from './data.js';
+import { S, load, save, give, pay, attend, addChar, starOf, starUp, rollGacha, missionState, missionDot, rollDay, unlocked, villageHave, earnTix, tixAll, rollPet } from './store.js';
 import { RIGDATA, RIG_PAGES, RIG_SIZES, drawRig, poseRun } from './rig.js';
 import { loadEngine, units, drill, pretty } from './engine.js';
 import { HUB, connect, login, hasPin, logout, balance, earnPass } from './hub.js';
@@ -84,6 +84,9 @@ function top() {
   $('dotMission').hidden = !missionDot(); $('dotGacha').hidden = !tixAll();
   $('snd').innerHTML = S.sound ? '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
 }
+// 🐾 데리고 다니는 펫
+const curPet = () => { const p = PET[S.pet], o = p && S.pets[p.id]; return o ? { ...p, lv: o.lv, v: petVal(p, o.lv) } : null; };
+const petOn = () => { const p = curPet(); return p ? { pet: p.spr } : {}; };
 const curChar = () => CHAR[S.cur] || CHAR[Object.keys(S.chars).find((id) => CHAR[id])];
 
 // ───────── 시작 ─────────
@@ -154,7 +157,7 @@ function lobbyDraw() {
   $('heroName').textContent = c ? c.name : '';
   $('heroJob').innerHTML = c ? `${starRow(starOf(c.id))} Lv.${S.chars[c.id].lv} · ${FAMS[c.fam].icon} ${JOBS[c.job].name} · ${JOBS[c.job].skill}` : '';
   const hh = Math.max(150, Math.min(300, Math.round(window.innerHeight * 0.34)));
-  $('hero').innerHTML = c ? heroHTML(c.id, {}, hh) : '';
+  $('hero').innerHTML = c ? heroHTML(c.id, petOn(), hh) : '';
   top();
 }
 function lobby(first) {
@@ -176,7 +179,7 @@ $('who').onclick = () => {
 };
 
 // ───────── 공통 창 ─────────
-const PAGES = { stage: ['어디를 달릴까?', pgStage], gacha: ['캡슐 뽑기', pgGacha], chars: ['캐릭터', pgChars], upgrade: ['강화', pgUpgrade], mission: ['오늘의 미션', pgMission], rank: ['이번 주 랭킹', pgRank] };
+const PAGES = { stage: ['어디를 달릴까?', pgStage], gacha: ['캡슐 뽑기', pgGacha], chars: ['캐릭터', pgChars], upgrade: ['강화', pgUpgrade], pet: ['펫', pgPet], mission: ['오늘의 미션', pgMission], rank: ['이번 주 랭킹', pgRank] };
 let pageNow = '';
 function page(name) {
   pageNow = name; show('page');
@@ -255,9 +258,13 @@ function pgChars(body) {
   const dex = famPick === 'all'
     ? `<div class="dex">${Object.entries(FAMS).map(([k, f]) => `<span style="--fc:${f.color}"><b>${f.icon} ${f.name}</b>${famHave(k)}/${famCount(k)} · 특성 ${'Ⅰ Ⅱ Ⅲ'.split(' ')[famLv(k) - 1]}단계</span>`).join('')}</div>`
     : (() => { const f = FAMS[famPick], t = famLv(famPick); return `<div class="dex one" style="--fc:${f.color}"><b>${f.icon} ${f.name} 특성 · ${f.trait} ${'Ⅰ Ⅱ Ⅲ'.split(' ')[t - 1]}단계</b><span>이 마을 친구로 달리면: ${f.text(t)}</span><small>모은 친구 ${famHave(famPick)}/${famCount(famPick)} — 절반 넘게 모으면 Ⅱ단계, 모두 모으면 Ⅲ단계 · 이 마을 친구는 ${f.short} 원정 티켓으로 만나요</small></div>`; })();
-  body.innerHTML = tabs + dex + `<div class="grid chars">${list.map((c) => {
-    const o = S.chars[c.id], st = o ? starOf(c.id) : c.rar;
-    return `<button class="card r${Math.min(st, 6)} ${o ? '' : 'lock'} ${S.cur === c.id ? 'cur' : ''}" data-id="${c.id}">${starRow(st)}${sp(face(c.id), 74, 100)}<b>${o ? c.name : unlocked(c) ? '???' : '🔒 ???'}</b><small>${FAMS[c.fam].icon} ${JOBS[c.job].name}${o ? ' · Lv.' + o.lv : ''}</small></button>`;
+  body.innerHTML = tabs + dex + `<div class="dgrid">${list.map((c) => {
+    const o = S.chars[c.id], st = o ? starOf(c.id) : c.rar, F = FAMS[c.fam];
+    const need = st < MAX_STAR ? starCost(st).shards : 0, sh = o ? o.sh : 0;
+    const bar = !o ? '' : need ? `<span class="sh"><i style="width:${Math.min(100, sh / need * 100)}%"></i><em>${sh}/${need}</em></span>` : '<span class="sh max"><em>MAX</em></span>';
+    return `<button class="dcard r${Math.min(st, 6)} ${o ? '' : 'lock'} ${S.cur === c.id ? 'cur' : ''}" data-id="${c.id}" style="--fc:${F.color}">
+      <span class="win">${sp(face(c.id), 96, 104)}</span>${o ? `<span class="lv">Lv.${o.lv}</span>` : ''}<span class="st">${starRow(st)}</span>
+      ${S.cur === c.id ? '<span class="now">달리는 중</span>' : ''}<b class="nm">${o ? c.name : unlocked(c) ? '???' : '🔒 ???'}</b>${bar}</button>`;
   }).join('')}</div>`;
   body.onclick = (e) => {
     const f = e.target.closest('[data-f]'); if (f) { famPick = f.dataset.f; sfx.tap(); return repaint(); }
@@ -312,6 +319,40 @@ function pgUpgrade(body) {
   };
 }
 
+// 🐾 펫 — 보석으로 펫 알을 깨서 만나고, 하나를 데리고 달린다
+function pgPet(body) {
+  const p = curPet(), have = Object.keys(S.pets).length;
+  body.innerHTML = `<div class="petTop">
+      <div class="petNow">${p ? `${sp(p.spr, 120, 140)}<b>${p.name}</b><span class="tag job">Lv.${p.lv}${p.lv >= PET_MAX ? ' MAX' : ''}</span><small>${p.text(p.v)}</small>` : '<b>데리고 다니는 펫이 없어요</b>'}</div>
+      <div class="egg">${sp('j46', 96)}<b>펫 알</b><small>${Object.entries(PET_EGG.rate).map(([r, v]) => `<span style="color:${RAR[r].color}">${RAR[r].name} ${v}%</span>`).join(' · ')}</small>
+        <small>같은 펫이 또 나오면 레벨 업! (최대 ${PET_MAX})</small>
+        <button class="btn gold" id="eggGo">알 깨기 · ${ICO_G}${PET_EGG.cost}</button></div>
+    </div>
+    <h3>모은 펫 ${have} / ${PETS.length} · 눌러서 데리고 다니기</h3>
+    <div class="grid chars pets">${PETS.map((q) => { const o = S.pets[q.id]; return `<button class="card r${q.rar} ${o ? '' : 'lock'} ${S.pet === q.id ? 'cur' : ''}" data-p="${q.id}">${starRow(q.rar)}${sp(q.spr, 70, 90)}<b>${o ? q.name : '???'}</b><small>${o ? `Lv.${o.lv} · ${q.text(petVal(q, o.lv))}` : '펫 알에서 만나요'}</small></button>`; }).join('')}</div>`;
+  body.onclick = (e) => {
+    if (e.target.closest('#eggGo')) {
+      if (!pay('gems', PET_EGG.cost)) { sfx.hmm(); return toast('보석이 모자라요. 미션·출석·별로 모아 봐요!'); }
+      const r = rollPet(); save(); sfx.roll();
+      const m = modal(`<div class="capsule">${sp('j46', 120)}</div><p class="center">알이 흔들려요…</p>`);
+      setTimeout(() => {
+        r.pet.rar >= 3 ? sfx.rare() : sfx.ok();
+        m.innerHTML = `<h2 class="ribbon">${r.isNew ? '새 펫이 태어났어요!' : r.gems ? '이미 다 자란 펫이에요' : '펫이 자랐어요!'}</h2>
+          <div class="reveal n1"><div class="card r${r.pet.rar}">${sp(r.pet.spr, 140, 170)}<b>${r.pet.name}</b><small>${r.isNew ? '<span class="new">NEW</span>' : r.gems ? `${ICO_G} ${r.gems}개 돌려받음` : 'Lv.' + r.lv}</small></div></div>
+          <p class="center">${r.pet.text(petVal(r.pet, r.lv))}</p><div class="row">${r.isNew && S.pet !== r.pet.id ? '<button class="btn" id="mTake">데리고 다니기</button>' : ''}<button class="btn gold" id="mOk">좋아!</button></div>`;
+        paint(m);
+        $('mOk').onclick = () => { closeModal(); repaint(); };
+        if ($('mTake')) $('mTake').onclick = () => { S.pet = r.pet.id; save(); closeModal(); repaint(); };
+      }, 900);
+      return;
+    }
+    const b = e.target.closest('[data-p]'); if (!b) return;
+    const id = b.dataset.p;
+    if (!S.pets[id]) { sfx.hmm(); return toast('펫 알을 깨서 만나 봐요!'); }
+    S.pet = S.pet === id ? '' : id; save(); sfx.item(); repaint();
+  };
+}
+
 // 미션
 function pgMission(body) {
   body.innerHTML = `<div class="list">${missionState().map((m) => `<div class="rowCard"><span class="t"><b>${m.name}</b><span class="prog"><i style="width:${m.now / m.need * 100}%"></i></span><small>${m.now} / ${m.need} · ${rewardText(m.reward)}</small></span>
@@ -348,13 +389,13 @@ const prac0 = () => !!HUB.grade && +S.grade.slice(1) < HUB.grade;   // 지금 �
 // ───────── 달리기 ─────────
 function runStats() {
   const c = curChar(), lv = S.chars[c.id].lv, st = starOf(c.id), v = skillVal(c, lv, st), is = (k) => (c.skill === k ? v : 0);
-  const sf = starFx(st), ff = FAM_FX[c.fam](famLv(c.fam));
+  const sf = starFx(st), ff = FAM_FX[c.fam](famLv(c.fam)), pt = curPet(), pv = (k) => (pt && pt.kind === k ? pt.v : 0);
   return {
     maxHp: 100 + S.up.hp * 6 + is('hp') + is('jump') + sf.hp + (ff.hp || 0),
     magnet: 5 + S.up.magnet * 0.5 + is('magnet') + (ff.magnet || 0),
-    fever: 6 + S.up.fever * 0.4 + is('fever') + (ff.fever || 0),
-    coinMul: 1 + S.up.coin * 0.05 + is('coin') / 100 + (ff.coin || 0) / 100,
-    jellyMul: 1 + S.up.jelly * 0.08 + is('score') / 100 + sf.jelly / 100,
+    fever: 6 + S.up.fever * 0.4 + is('fever') + (ff.fever || 0) + pv('fever'),
+    coinMul: 1 + S.up.coin * 0.05 + is('coin') / 100 + (ff.coin || 0) / 100 + pv('coin') / 100,
+    jellyMul: 1 + S.up.jelly * 0.08 + is('score') / 100 + sf.jelly / 100 + pv('score') / 100,
     shields: Math.floor(is('shield')) + (ff.shields || 0), heal: is('heal') + (ff.heal || 0), jumps: c.skill === 'jump' ? 3 : 2, revive: is('revive'),
     gaugeMul: sf.gaugeMul, sp0: sf.sp0,
   };
@@ -371,7 +412,7 @@ async function play(unit) {
   show('run');
   const st = runStats();
   startRun({
-    qs, st, ch: curChar().id, run: curChar().run, rig: curChar().rig, job: JOBS[curChar().job], cos: {}, themeIdx: unit.th || 0, paintSprites: paint,
+    qs, st, ch: curChar().id, run: curChar().run, rig: curChar().rig, job: JOBS[curChar().job], cos: {}, pet: curPet(), themeIdx: unit.th || 0, paintSprites: paint,
     paintIcon: (el, name) => { el.classList.add('spr'); el.style.cssText = sprStyle(name, 44); },
     canContinue: () => new Promise((res) => {
       if (S.coins < CONTINUE_COST) return res(false);
@@ -413,7 +454,7 @@ async function result(unit, r, st) {
   show('result');
   r.clear ? sfx.win() : sfx.hmm();
   $('resBody').innerHTML = `<h2 class="ribbon">${prac ? (r.clear ? '연습 완주!' : '연습 끝!') : pass ? '단원 통과!' : r.clear ? '완주 성공!' : '여기까지 달렸어!'}</h2>
-    <div class="resTop">${heroHTML(S.cur, {}, 120)}<div><div class="stars big">${[1, 2, 3].map((n) => `<i class="${stars >= n ? 'on' : ''}" style="animation-delay:${n * 0.25}s">★</i>`).join('')}</div>
+    <div class="resTop">${heroHTML(S.cur, petOn(), 120)}<div><div class="stars big">${[1, 2, 3].map((n) => `<i class="${stars >= n ? 'on' : ''}" style="animation-delay:${n * 0.25}s">★</i>`).join('')}</div>
     <p class="score res">${r.score.toLocaleString()}${newBest ? ' <span class="new">최고!</span>' : ''}</p></div></div>
     <div class="resGrid"><span>한 번에 맞힌 문제<b>${r.firstOk} / ${r.total}</b></span><span>가장 긴 연속 정답<b>${r.maxCombo}</b></span><span>먹은 젤리<b>${r.jellies}</b></span><span>피버 타임<b>${r.fevers}번</b></span></div>
     <div class="gain"><span>${ICO_C}+${coins}</span>${gems ? `<span>${ICO_G}+${gems}</span>` : ''}${mkl && mkl.got ? `<span>${sp('u27', 24)}+${mkl.got} MKL</span>` : ''}${tix ? `<span>${tixIco(vil)} ${FAMS[vil].short} 티켓 +${tix}</span>` : ''}</div>

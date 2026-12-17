@@ -147,6 +147,28 @@ export const UPS = [
 export const upCost = (lv) => Math.round(120 * Math.pow(lv + 1, 1.6) / 10) * 10;
 export const MAX_UP = 10;
 
+// 🐾 펫 — 달리는 친구 뒤를 따라다니며 도와주는 꼬마 친구. 하나만 데리고 달린다.
+// 보석으로 '펫 알'을 깨서 만나고, 같은 펫이 또 나오면 레벨 업(최대 PET_MAX). kind 는 run.js 의 petTick 이 읽는다
+//   every 가 있으면 그 초마다 한 번 도와줌(magnet 자석 v초 · heal 체력 +v · gauge 스킬 게이지 +v · shield 방패 · bomb 앞 장애물 부수기)
+//   없으면 늘 켜진 능력(coin 코인 +v% · score 젤리 점수 +v% · fever 피버 +v초)
+const PT = (id, name, spr, rar, kind, base, per, every, text) => ({ id, name, spr, rar, kind, base, per, every, text });
+export const PETS = [
+  PT('p01', '줄무늬 아기 고양이', 'k29', 1, 'magnet', 2.5, 0.5, 12, (v) => `12초마다 ${v}초 동안 젤리를 끌어와요`),
+  PT('p02', '하얀 강아지 뭉치',   'k30', 1, 'coin',   10,  4,   0,  (v) => `코인 +${v}%`),
+  PT('p03', '꼬마 버섯 송송',     'c24', 1, 'heal',   8,   3,   15, (v) => `15초마다 체력 +${v}`),
+  PT('p04', '태엽 로봇 똑딱',     'c21', 2, 'gauge',  12,  4,   10, (v) => `10초마다 스킬 게이지 +${v}`),
+  PT('p05', '꼬마 바위 골렘',     'c11', 2, 'shield', 1,   0,   24, () => '24초마다 방패를 하나 만들어요(하나까지)'),
+  PT('p06', '불꽃 도깨비 화륵',   'c09', 2, 'bomb',   1,   0,   14, () => '14초마다 앞의 장애물을 하나 부숴요'),
+  PT('p07', '얼음 요정 서리',     'c10', 3, 'score',  12,  4,   0,  (v) => `젤리 점수 +${v}%`),
+  PT('p08', '아기 불새 퐁퐁',     'c16', 3, 'fever',  1.5, 0.5, 0,  (v) => `피버 시간 +${v}초`),
+  PT('p09', '그림자 요정 쉿',     'c35', 3, 'magnet', 3,   0.6, 9,  (v) => `9초마다 ${v}초 동안 젤리를 끌어와요`),
+  PT('p10', '아기 용 불씨',       'c01', 4, 'bomb',   2,   0,   10, (v) => `10초마다 앞의 장애물을 ${v}개 부숴요`),
+];
+export const PET = Object.fromEntries(PETS.map((p) => [p.id, p]));
+export const PET_MAX = 5;
+export const PET_EGG = { cost: 30, rate: { 1: 55, 2: 30, 3: 12, 4: 3 }, dupMax: 10 };   // 다 키운 펫이 또 나오면 보석 10개로
+export const petVal = (p, lv) => Math.round((p.base + p.per * (lv - 1)) * 10) / 10;
+
 // 옷장(의상)은 2026-12-17 에 없앴다 — 관절 친구는 부위가 움직여 모자·망토를 맞춰 붙일 수 없어서. 예전에 산 옷은 보석으로 돌려준다(store.js)
 
 // 맵 테마 — top: 바닥 그림에서 발이 닿는 높이(그림 위에서부터 비율)

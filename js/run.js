@@ -195,6 +195,23 @@ export function bindControls() {
 
 // ───────── 입자·글자 ─────────
 function part(x, y, vx, vy, life, c, s, txt) { G.parts.push({ x, y, vx, vy, t: 0, life, c, s, txt }); }
+// 🐾 펫이 정해진 초마다 한 번씩 도와줌(늘 켜진 능력은 main.js runStats 에 이미 들어 있음)
+function petTick(dt) {
+  const pet = G.o.pet; if (G.petGlow > 0) G.petGlow -= dt;
+  if (!pet || !pet.every) return;
+  G.petT = (G.petT || 0) + dt; if (G.petT < pet.every) return;
+  G.petT = 0; G.petGlow = 0.6;
+  const fx = PX - 92, fy = G.p.pety - 130;
+  if (pet.kind === 'magnet') { G.magnetT = Math.max(G.magnetT, pet.v); floatText(fx, fy, '🐾 자석!', '#74c0fc', 22); }
+  else if (pet.kind === 'heal') { G.hp = Math.min(G.st.maxHp, G.hp + pet.v); floatText(fx, fy, '🐾 체력 +' + pet.v, '#b2f2bb', 22); }
+  else if (pet.kind === 'gauge') { G.sp = Math.min(100, G.sp + pet.v); floatText(fx, fy, '🐾 게이지 +' + pet.v, '#ffe066', 22); }
+  else if (pet.kind === 'shield') { if (G.shields < 1) { G.shields = 1; floatText(fx, fy, '🐾 방패!', '#91a7ff', 22); } }
+  else if (pet.kind === 'bomb') {
+    const list = G.objs.filter((o) => (o.k === 'obs' || o.k === 'hang') && !o.hit && o.x - G.cam > PX + 40 && o.x - G.cam < W + 200).sort((a, b) => a.x - b.x).slice(0, pet.v);
+    list.forEach((o) => { o.hit = true; o.fly = 1; G.score += 100; burst(o.x - G.cam, GY - o.up - 30, '#ff922b', 14); });
+    if (list.length) { sfx.pop(); floatText(fx, fy, '🐾 펑!', '#ff922b', 24); }
+  }
+}
 function burst(x, y, c, n = 12) { for (let i = 0; i < n; i++) { const a = rnd(0, 6.28), v = rnd(80, 320); part(x, y, Math.cos(a) * v, Math.sin(a) * v - 80, rnd(0.4, 0.8), c, rnd(4, 9)); } }
 function floatText(x, y, txt, c = '#fff', s = 26) { part(x, y, 0, -70, 1, c, s, txt); }
 const RAINBOW = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#4dabf7', '#b197fc'];
@@ -343,6 +360,7 @@ function update(dt) {
   if (run) {
     G.hp -= 1.5 * dt * (fever || G.flyT > 0 ? 0 : 1);
     if (G.magnetT > 0) G.magnetT -= dt;
+    petTick(dt);
     if (G.dashT > 0) G.dashT -= dt;
     if (G.giantT > 0) G.giantT -= dt;
     if (fever) { G.feverT -= dt; if (G.feverT <= 0) { G.feverN = 0; } }
@@ -538,7 +556,9 @@ function drawPlayer(p, t, fever) {
   const fr = sf || (pair ? G.o.run + 'f' + (air ? pair[0] : pair[si % 2]) : null);
   const body = fr || G.o.ch;
   if (cos.aura) { ctx.globalAlpha = 0.75 + Math.sin(t * 6) * 0.2; spr(cos.aura, x, y + 10, cos.aura === 'k32' ? 70 : 34); ctx.globalAlpha = 1; }
-  if (cos.pet) spr(cos.pet, x - 78, p.pety + 4 - Math.abs(Math.sin(t * 9)) * 10, 52);
+  // 🐾 펫: 뒤쪽 위에서 둥실둥실 따라온다. 도와줄 때는 반짝
+  const pet = G.o.pet;
+  if (pet) { const py = p.pety - 92 - Math.sin(t * 4) * 8, px = x - 92 + Math.sin(t * 2.3) * 6; if (G.petGlow > 0) burst(px, py - 20, '#ffe066', 1); spr(pet.spr, px, py, 54, { rot: Math.sin(t * 3) * 0.06 }); }
   // 그림자
   ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(x, (p.on ? GY - p.on.up : GY) + 8, 30, 8, 0, 0, 6.3); ctx.fill();
   if (G.dashT > 0 || fever) for (let i = 1; i <= 3; i++) spr(body, x - i * 26, y + 4, hh, { alpha: 0.22 - i * 0.05 });

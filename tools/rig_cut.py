@@ -147,7 +147,7 @@ def rig_points(P):
     ty = np.nonzero(to[..., 3].max(1) > 128)[0][0]
     # 목: 시트 완성 그림처럼 큰 머리가 어깨 아래까지 내려와 몸통 윗부분을 덮게(몸통 위에서 42%, 조금 앞으로).
     # 몸통 위 끝에 붙이면 몸통의 목 부분이 다 보여 목이 길어 보였다(2026-12-17)
-    neck = (rowmid(to, ty + h * 0.06) + w * 0.05, ty + h * 0.42)
+    neck = (rowmid(to, ty + h * 0.06) - w * 0.03, ty + h * 0.38)
     R['torso'] = dict(pivot=(rowmid(to, h * 0.9), h * 0.9), neck=neck, shF=(w * 0.68, h * 0.3), shB=(w * 0.32, h * 0.33))
     pe = P['pelvis']; h, w = pe.shape[:2]
     R['pelvis'] = dict(pivot=(w * 0.5, h * 0.2), torso=(w * 0.5, h * 0.17), hipF=(w * 0.6, h * 0.58), hipB=(w * 0.38, h * 0.58), tail=(w * 0.12, h * 0.38))

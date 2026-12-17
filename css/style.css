@@ -333,3 +333,34 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
 .vilBox .btn[disabled] { opacity: .45; filter: grayscale(1); }
 .lockCard .sil { filter: brightness(0); opacity: .35; }
 .btn.small { padding: 4px 12px; font-size: .9rem; }
+
+/* ───────── 도감 카드(2026-12-18) — 마을 색 창 + 레벨 딱지 + 이름 띠 + 조각 막대 ───────── */
+.dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 14px; }
+.dcard { position: relative; display: flex; flex-direction: column; align-items: stretch; padding: 7px 7px 8px; border-radius: 20px; background: linear-gradient(#fff, var(--cloud)); border: 3px solid var(--ink); box-shadow: 0 5px 0 var(--ink); text-align: center; }
+.dcard:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
+.dcard .win { position: relative; display: grid; place-items: end center; height: 112px; border-radius: 14px; overflow: hidden; border: 3px solid var(--rk, var(--ink));
+  background: radial-gradient(120% 90% at 50% 100%, color-mix(in srgb, var(--fc) 55%, #fff) 0 38%, color-mix(in srgb, var(--fc) 22%, #fff) 70%, #fff 100%); }
+.dcard .win::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(135deg, rgba(255,255,255,.18) 0 8px, transparent 8px 16px); pointer-events: none; }
+.dcard .win .spr { position: relative; z-index: 1; margin-bottom: 2px; }
+.dcard.r1 { --rk: #8fa3b8; } .dcard.r2 { --rk: #3b9bf5; } .dcard.r3 { --rk: #a25cf0; } .dcard.r4 { --rk: #f5a623; } .dcard.r5 { --rk: #ff5f6d; } .dcard.r6 { --rk: #12b886; }
+.dcard.r4, .dcard.r5, .dcard.r6 { background: linear-gradient(#fffbea, #ffe9b0); }
+.dcard .lv { position: absolute; z-index: 2; top: 3px; left: 3px; padding: 2px 8px; border-radius: 12px 4px 12px 4px; background: var(--ink); color: #fff; font-family: var(--fd); font-size: .82rem; line-height: 1.2; }
+.dcard .st { position: absolute; z-index: 2; top: 4px; right: 8px; font-size: .78rem; }
+.dcard .now { position: absolute; z-index: 2; top: 96px; left: 50%; transform: translateX(-50%) rotate(-4deg); padding: 1px 10px; border-radius: 999px; background: var(--mint); border: 2px solid var(--ink); font-weight: 800; font-size: .72rem; white-space: nowrap; }
+.dcard .nm { margin: 7px 2px 5px; font-weight: 800; font-size: .84rem; line-height: 1.2; min-height: 2.4em; display: grid; place-items: center; }
+.dcard .sh { position: relative; display: block; height: 16px; border-radius: 999px; background: var(--lilac); border: 2px solid var(--ink); overflow: hidden; }
+.dcard .sh i { display: block; height: 100%; background: linear-gradient(var(--lemon), var(--lemon2)); }
+.dcard .sh em { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: .7rem; color: var(--ink); }
+.dcard .sh.max { background: linear-gradient(90deg, #ff5f9e, #ffd23a, #2fd6a6); } .dcard .sh.max em { color: #fff; text-shadow: var(--stroke); }
+.dcard.cur { box-shadow: 0 5px 0 var(--ink), 0 0 0 5px var(--mint); }
+.dcard.lock { background: #ddd3f2; } .dcard.lock .win { background: #3a2a55; border-color: #5b4a7a; } .dcard.lock .win .spr { filter: brightness(0); opacity: .55; }
+.dcard.lock .nm { color: #6b5a8a; }
+/* 펫 */
+.petTop { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+.petNow, .egg { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px; border-radius: 24px; background: #fff; border: 3px solid var(--ink); box-shadow: 0 6px 0 var(--ink); text-align: center; }
+.petNow { background: radial-gradient(circle at 50% 40%, #fff7d6, #fff 70%); }
+.petNow b, .egg b { font-family: var(--fd); font-weight: 400; font-size: 1.25rem; }
+.egg { background: linear-gradient(#f1e9ff, #fff); }
+.grid.pets .card small { font-size: .72rem; line-height: 1.3; }
+@media (max-width: 560px) { .petTop { grid-template-columns: 1fr; } .dgrid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; } .dcard .win { height: 96px; } .dcard .now { top: 80px; } }
+@media (max-width: 560px) { .dex { gap: 6px !important; } .dex > span { font-size: .72rem; padding: 2px 8px; } }
