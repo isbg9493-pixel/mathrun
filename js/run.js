@@ -1,6 +1,6 @@
 // 달리기 한 판 — 캔버스 게임 + 문제 구간(슬로모션 · 정답 젤리)
 // 밖에서 쓰는 것: atlasReady, startRun(opts), pauseRun(bool), stopRun()
-import { ATLAS } from './atlas.js';
+import { ATLAS, STEP } from './atlas.js';
 import { THEMES } from './data.js';
 import { check, pretty } from './engine.js';
 import { sfx } from './sfx.js';
@@ -10,6 +10,7 @@ export const atlasReady = new Promise((res) => { img.onload = res; img.onerror =
 img.src = 'assets/sprites.webp';
 
 const $ = (id) => document.getElementById(id);
+const STRIDE = 78;   // 한 걸음에 달리는 거리(px) — 걸음마다 컷이 바뀌고 몸이 한 번 튄다
 const GRAV = 2600, JUMP1 = -900, JUMP2 = -800, PH = 92, PSLIDE = 44;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -331,6 +332,10 @@ function update(dt) {
     } else p.y = GY;
   }
   if (p.land > 0) p.land -= dt;
+  if (G.phase === 'run' && p.ground && !p.slide && !G.leap && G.flyT <= 0) {
+    const si = Math.floor(G.cam / STRIDE);
+    if (si !== G.stepI) { G.stepI = si; for (let i = 0; i < 3; i++) part(PX + p.ox - 16 + rnd(-6, 6), p.y - 2, rnd(-110, -40), rnd(-60, -15), rnd(0.25, 0.4), 'rgba(255,255,255,.75)', rnd(3, 6)); }
+  }
   p.pety += (p.y - p.pety) * Math.min(1, dt * 7);
 
   if (run) {
@@ -520,27 +525,33 @@ function render() {
 
 function drawPlayer(p, t, fever) {
   const cos = G.o.cos || {}, x = PX + p.ox, y = p.y, big = G.giantT > 0 ? 1 + Math.min(1, G.giantT * 3, (G.o.job.v - G.giantT) * 4) * 0.8 : 1, hh = 104 * big;
-  // 달리기 8컷: 달린 거리에 맞춰 넘긴다(슬로모션이면 천천히). 공중에서는 발을 뻗은 컷에 멈춘다
+  // 달리기: '걸음 짝' 두 컷을 발 디딜 때마다 번갈아(STEP, slice.py 가 고름) + 몸 튀기기·눌림 — 8컷을 넘기면 떨려 보여서
   // 슬라이드 컷(s1~s4)이 있는 친구는 미끄러질 때 그 컷: 처음 s1 → 그 뒤 s2~s4 를 돌린다
   const hasSlide = G.o.run && ATLAS[G.o.run + 's1'];
   if (p.slide) p.slideT = (p.slideT || 0) + 1; else p.slideT = 0;
   const sf = hasSlide && p.slide ? G.o.run + 's' + (p.slideT < 5 ? 1 : 2 + Math.floor(G.cam / 40) % 3) : null;
-  const fr = sf || (G.o.run ? G.o.run + 'f' + ((!p.ground || G.leap) ? 3 : 1 + Math.floor(G.cam / 26) % 8) : null);
+  const air = !p.ground || !!G.leap || G.flyT > 0;
+  const ph = G.cam / STRIDE, si = Math.floor(ph), f = ph - si;
+  const pair = G.o.run && STEP[G.o.run];
+  const fr = sf || (pair ? G.o.run + 'f' + (air ? pair[0] : pair[si % 2]) : null);
   const body = fr || G.o.ch;
-  const air = !p.ground || G.leap, bob = air ? 0 : Math.sin(t * 15) * 3;
   if (cos.aura) { ctx.globalAlpha = 0.75 + Math.sin(t * 6) * 0.2; spr(cos.aura, x, y + 10, cos.aura === 'k32' ? 70 : 34); ctx.globalAlpha = 1; }
   if (cos.pet) spr(cos.pet, x - 78, p.pety + 4 - Math.abs(Math.sin(t * 9)) * 10, 52);
   // 그림자
   ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(x, (p.on ? GY - p.on.up : GY) + 8, 30, 8, 0, 0, 6.3); ctx.fill();
   if (G.dashT > 0 || fever) for (let i = 1; i <= 3; i++) spr(body, x - i * 26, y + 4, hh, { alpha: 0.22 - i * 0.05 });
   if (G.inv > 0 && !fever && G.dashT <= 0 && G.phase === 'run' && Math.floor(t * 14) % 2) ctx.globalAlpha = 0.45;
-  let sy = 1, sxs = 1, rot = 0.05, dy = 4 + bob;
+  let sy = 1, sxs = 1, rot = 0.05, dy = 4;
   if (sf) { rot = 0; dy = 6; }
   else if (p.slide) { sy = 0.55; sxs = 1.2; rot = -0.12; }
   else if (p.land > 0) { sy = 0.88; sxs = 1.1; }
   else if (air) { rot = clamp(p.vy / 2600, -0.3, 0.3); sy = 1.04; }
-  else if (fr) { rot = 0.02; dy = 4; }
-  else { sy = 1 + Math.sin(t * 15) * 0.03; rot = 0.05 + Math.sin(t * 15) * 0.05; }
+  else {   // 땅에서 달리기: 발 디딤(f≈0) 꾹 눌림 → 걸음 가운데(f≈0.5) 살짝 떠서 늘어남
+    const up = Math.sin(f * Math.PI), c = Math.max(0, 1 - f / 0.18);
+    dy = 4 - up * 9;
+    sy = 1 + up * 0.035 - c * 0.07; sxs = 1 - up * 0.02 + c * 0.05;
+    rot = 0.07 + Math.sin(f * Math.PI * 2) * 0.025;
+  }
   ctx.save(); ctx.translate(x, y + dy); ctx.rotate(rot); ctx.scale(sxs, sy);
   if (cos.back) spr(cos.back, -8, -hh * 0.22, 74, { alpha: 0.95 });
   spr(body, 0, 0, hh);

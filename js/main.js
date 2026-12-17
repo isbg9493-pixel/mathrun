@@ -1,5 +1,5 @@
 // 화면 흐름: boot → (login) → lobby ⇄ page(단원·뽑기·캐릭터·강화·옷장·미션·랭킹) → run → result → lobby
-import { ATLAS, AW, AH } from './atlas.js';
+import { ATLAS, AW, AH, STEP } from './atlas.js';
 import { CHARS, CHAR, JOBS, face, RAR, SKILLS, skillVal, STARTERS, MAX_LV, lvCost, GACHA, UPS, upCost, MAX_UP, COSTUMES, COS, SLOTS, THEMES, PASS_OK, CONTINUE_COST } from './data.js';
 import { S, load, save, give, pay, attend, addChar, rollGacha, missionState, missionDot, rollDay } from './store.js';
 import { loadEngine, units, drill, pretty } from './engine.js';
@@ -27,23 +27,31 @@ function paint(root = document) {
 // 의상을 입힌 캐릭터
 function heroHTML(ch, on, h) {
   const k = h / 104;
-  return `<div class="heroBox" style="height:${h}px;width:${h}px">
+  return `<div class="heroBox" data-h="${h}"${CHAR[ch] && CHAR[ch].run ? ` data-run="${CHAR[ch].run}"` : ''} style="height:${h}px;width:${h}px">
     ${on.aura ? `<span class="hx aura">${sp(on.aura, (on.aura === 'k32' ? 70 : 34) * k)}</span>` : ''}
     ${on.pet ? `<span class="hx pet">${sp(on.pet, 52 * k)}</span>` : ''}
     ${on.back ? `<span class="hx back" style="top:${h * 0.2}px">${sp(on.back, 74 * k)}</span>` : ''}
-    <span class="hx body"${CHAR[ch] && CHAR[ch].run ? ` data-run="${CHAR[ch].run}" data-h="${h}"` : ''}>${sp(face(ch), h)}</span>
+    <span class="hx body">${sp(face(ch), h)}</span>
     ${on.hat ? `<span class="hx hat" style="top:${-h * 0.14}px">${sp(on.hat, (on.hat === 'k20' ? 30 : 44) * k)}</span>` : ''}
   </div>`;
 }
 
 // 화면에 보이는 캐릭터는 제자리에서 달린다(달리기 8컷을 넘김)
-let runFrame = 0;
-setInterval(() => {
-  runFrame = (runFrame + 1) % 8;
-  document.querySelectorAll('.scr.on [data-run], #modal:not([hidden]) [data-run]').forEach((el) => {
-    const i = el.firstElementChild; if (i) i.style.cssText = sprStyle(el.dataset.run + 'f' + (runFrame + 1), +el.dataset.h);
+const STEP_MS = 240, REDUCE = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function idle(now) {
+  requestAnimationFrame(idle);
+  if (REDUCE) return;
+  const ph = now / STEP_MS, si = Math.floor(ph), f = ph - si, up = Math.sin(f * Math.PI), c = Math.max(0, 1 - f / 0.18);
+  document.querySelectorAll('.scr.on .heroBox, #modal:not([hidden]) .heroBox').forEach((box) => {
+    const h = +box.dataset.h || 100, run = box.dataset.run;
+    if (run && STEP[run]) {
+      const name = run + 'f' + STEP[run][si % 2], i = box.querySelector('.hx.body > i');
+      if (i && box.dataset.cur !== name) { box.dataset.cur = name; i.style.cssText = sprStyle(name, h); }
+    }
+    box.style.transform = `translateY(${(-up * h * 0.05).toFixed(1)}px) rotate(3deg) scale(${(1 + c * 0.05 - up * 0.02).toFixed(3)}, ${(1 + up * 0.035 - c * 0.07).toFixed(3)})`;
   });
-}, 90);
+}
+requestAnimationFrame(idle);
 
 // ───────── 공통 ─────────
 function show(id) { document.querySelectorAll('.scr').forEach((s) => s.classList.toggle('on', s.id === id)); }
@@ -169,13 +177,13 @@ async function pgStage(body) {
   let list = [];
   try { list = await units(S.grade); } catch (e) { $('stList').innerHTML = '<p>단원을 불러오지 못했어요.</p>'; return; }
   if (pageNow !== 'stage' || !$('stList')) return;
-  let html = '', term = 0;
+  let html = prac0() ? `<p class="prac">🧪 ${PRACTICE_MSG()}</p>` : '', term = 0;
   list.forEach((u, i) => {
     if (u.term !== term) { term = u.term; html += `<h3>${esc(u.termName)}</h3>`; }
     const st = S.stages[u.id] || {}, th = THEMES[i % THEMES.length];
     html += `<button class="stageCard" data-u='${esc(JSON.stringify({ id: u.id, title: u.title, th: i % THEMES.length }))}'>
       ${sp(th.bg, 62, 92, 'thumb')}<span class="t"><b>${esc(u.title)}</b>
-      <span class="stars">${[1, 2, 3].map((n) => `<i class="${(st.stars || 0) >= n ? 'on' : ''}">★</i>`).join('')}<small>${st.best ? '최고 ' + st.best.toLocaleString() : th.name}</small></span></span>${st.pass ? '<em class="pass">통과</em>' : ''}</button>`;
+      <span class="stars">${[1, 2, 3].map((n) => `<i class="${(st.stars || 0) >= n ? 'on' : ''}">★</i>`).join('')}<small>${st.best ? '최고 ' + st.best.toLocaleString() : th.name}</small></span></span>${st.pass ? '<em class="pass">통과</em>' : ''}${practiceOf(u.id) ? '<em class="pass prac-tag">연습</em>' : ''}</button>`;
   });
   $('stList').innerHTML = html || '<p>이 학년은 아직 달릴 단원이 없어요.</p>';
 }
@@ -290,6 +298,16 @@ async function pgRank(body) {
   } catch (e) { body.innerHTML = '<p class="center">랭킹을 불러오지 못했어요.</p>'; }
 }
 
+// ───────── 연습 모드 ─────────
+// 몽몽 카드섬과 같은 규칙: 체크보드에 정한 우리 반 학년보다 낮은 학년 단원은 '연습 모드' —
+// 코인 30%만, 보석·별 보석·MKL·미션·랭킹 없음. 쉬운 단원만 돌려 재화를 모으지 못하게(꿀 빨기 막기).
+const PRACTICE_COIN = 0.3;
+const unitGrade = (id) => +(String(id).match(/^e(\d)/) || [])[1] || 0;
+const practiceOf = (id) => !!HUB.grade && unitGrade(id) > 0 && unitGrade(id) < HUB.grade;
+const PRACTICE_MSG = () => `우리 반은 ${HUB.grade}학년이라 이 단원은 연습 모드예요 (코인 30%, 보석·MKL·미션 없음)`;
+
+const prac0 = () => !!HUB.grade && +S.grade.slice(1) < HUB.grade;   // 지금 고른 학년 탭이 우리 반보다 낮은가
+
 // ───────── 달리기 ─────────
 function runStats() {
   const c = curChar(), lv = S.chars[c.id].lv, v = skillVal(c, lv), is = (k) => (c.skill === k ? v : 0);
@@ -310,6 +328,7 @@ async function play(unit) {
   try { const round = S.round[unit.id] || 0; qs = await drill(unit.id, HUB.sid || 'guest', round); S.round[unit.id] = round + 1; save(); }
   catch (e) { console.warn(e); }
   if (!qs.length) return toast('이 단원 문제를 불러오지 못했어요.');
+  if (practiceOf(unit.id)) toast(PRACTICE_MSG(), 3200);
   show('run');
   const st = runStats();
   startRun({
@@ -337,24 +356,26 @@ $('btnPause').onclick = openPause;
 async function result(unit, r, st) {
   const stars = !r.clear ? (r.firstOk >= 5 ? 1 : 0) : r.firstOk >= r.total ? 3 : r.firstOk >= PASS_OK ? 2 : 1;
   const pass = r.clear && r.firstOk >= PASS_OK;
-  const coins = Math.round((r.coins + r.firstOk * 10 + (r.clear ? 50 : 0)) * st.coinMul);
+  const prac = practiceOf(unit.id);
+  const coins = Math.round((r.coins + r.firstOk * 10 + (r.clear ? 50 : 0)) * st.coinMul * (prac ? PRACTICE_COIN : 1));
   const sg = S.stages[unit.id] || (S.stages[unit.id] = { best: 0, stars: 0, plays: 0 });
-  const newStars = Math.max(0, stars - (sg.stars || 0)), gems = newStars * 2;
+  const newStars = Math.max(0, stars - (sg.stars || 0)), gems = prac ? 0 : newStars * 2;
   sg.plays++; sg.best = Math.max(sg.best, r.score); sg.stars = Math.max(sg.stars || 0, stars); if (pass) sg.pass = true;
   S.coins += coins; S.gems += gems;
-  S.day.ok += r.firstOk; S.day.jelly += r.jellies; S.day.fever += r.fevers; if (pass) S.day.pass++;
-  S.stats.runs++; const newBest = r.score > S.stats.best; S.stats.best = Math.max(S.stats.best, r.score);
+  if (!prac) { S.day.ok += r.firstOk; S.day.jelly += r.jellies; S.day.fever += r.fevers; if (pass) S.day.pass++; }
+  S.stats.runs++; const newBest = !prac && r.score > S.stats.best; if (!prac) S.stats.best = Math.max(S.stats.best, r.score);
   save();
-  if (rankOn()) postScore(HUB.name || '손님', S.stats.best, S.cur);
-  let mkl = null; if (pass) mkl = await earnPass(unit.id, unit.title);
+  if (rankOn() && !prac) postScore(HUB.name || '손님', S.stats.best, S.cur);
+  let mkl = null; if (pass && !prac) mkl = await earnPass(unit.id, unit.title);
   const again = r.log.filter((l) => l && !l.first);
   show('result');
   r.clear ? sfx.win() : sfx.hmm();
-  $('resBody').innerHTML = `<h2 class="ribbon">${pass ? '단원 통과!' : r.clear ? '완주 성공!' : '여기까지 달렸어!'}</h2>
+  $('resBody').innerHTML = `<h2 class="ribbon">${prac ? (r.clear ? '연습 완주!' : '연습 끝!') : pass ? '단원 통과!' : r.clear ? '완주 성공!' : '여기까지 달렸어!'}</h2>
     <div class="resTop">${heroHTML(S.cur, S.cos.on, 120)}<div><div class="stars big">${[1, 2, 3].map((n) => `<i class="${stars >= n ? 'on' : ''}" style="animation-delay:${n * 0.25}s">★</i>`).join('')}</div>
     <p class="score res">${r.score.toLocaleString()}${newBest ? ' <span class="new">최고!</span>' : ''}</p></div></div>
     <div class="resGrid"><span>한 번에 맞힌 문제<b>${r.firstOk} / ${r.total}</b></span><span>가장 긴 연속 정답<b>${r.maxCombo}</b></span><span>먹은 젤리<b>${r.jellies}</b></span><span>피버 타임<b>${r.fevers}번</b></span></div>
     <div class="gain"><span>${ICO_C}+${coins}</span>${gems ? `<span>${ICO_G}+${gems}</span>` : ''}${mkl && mkl.got ? `<span>${sp('u27', 24)}+${mkl.got} MKL</span>` : ''}</div>
+    ${prac ? `<p class="prac">🧪 ${PRACTICE_MSG()}</p>` : ''}
     ${pass ? '' : `<p class="hint">한 번에 ${PASS_OK}개를 맞히고 결승선에 닿으면 단원 통과예요.</p>`}
     ${again.length ? `<div class="again"><h3>다시 보면 좋은 문제</h3>${again.map((l) => `<div class="wq"><span>${l.text}</span><b>→ ${esc(String(l.answer))}</b></div>`).join('')}</div>` : ''}
     <div class="row"><button class="btn" id="rLobby">로비로</button><button class="btn gold" id="rAgain">새 문제로 한 번 더!</button></div>`;

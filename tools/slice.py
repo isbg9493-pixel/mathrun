@@ -1,5 +1,5 @@
 # 스프라이트 시트 한 장 → 배경을 지운 조각들 → assets/sprites.png + js/atlas.js
-import cv2, numpy as np, json, sys
+import cv2, numpy as np, json, sys, re
 src = sys.argv[1]
 im = cv2.imread(src); H, W = im.shape[:2]
 hsv = cv2.cvtColor(im, cv2.COLOR_BGR2HSV)
@@ -117,6 +117,28 @@ if len(sys.argv) > 2:
 if len(sys.argv) > 3:
     cut_sheet(sys.argv[3], ['r01', 'r02', 'r03', 'r04', 'r05', 'r06', 'r07', 'r09', 'r10', 'r14'], 12, 37, 139.9,
               [(244 + k * 210, 408 + k * 210) for k in range(10)], 6, 'sheet3')
+# ── 걸음 짝: 달리기 8컷 가운데 '다리는 가장 다르고 몸은 가장 같은' 두 컷 ──
+# AI 가 그린 8컷은 다리가 거의 안 바뀌고 얼굴·팔이 제멋대로 바뀌어서 차례로 넘기면 떨려 보인다.
+# 그래서 게임은 이 두 컷만 발 디딜 때 번갈아 쓰고, 몸 튀기기·눌림·먼지로 달리는 느낌을 낸다(run.js).
+import itertools
+STEP = {}
+for rid in sorted({k[:3] for k in tiles if re.match(r'r\d\df1$', k)}):
+    fr = []
+    for f in range(1, 9):
+        t = tiles['%sf%d' % (rid, f)].astype(float); al = t[:, :, 3] / 255.
+        g = cv2.cvtColor(t[:, :, :3].astype(np.uint8), cv2.COLOR_BGR2GRAY) * al + 255 * (1 - al)
+        fr.append((g, al))
+    hh = min(x[0].shape[0] for x in fr); ww = min(x[0].shape[1] for x in fr); cut = int(hh * 0.6)
+    fr = [(g[:hh, :ww], al[:hh, :ww]) for g, al in fr]
+    best = None
+    for i, j in itertools.combinations(range(8), 2):
+        legs = np.abs(fr[i][1][cut:] - fr[j][1][cut:]).mean() * 100
+        body = np.abs(fr[i][0][:cut] - fr[j][0][:cut]).mean()
+        sc = legs - body / 6
+        if best is None or sc > best[0]: best = (sc, i + 1, j + 1)
+    STEP[rid] = [best[1], best[2]]
+print('걸음 짝', STEP)
+
 # 선반 채우기
 AW = 2048; x = y = rowh = 0; pos = {}
 for name in sorted(tiles, key=lambda n: (-tiles[n].shape[0], n)):
@@ -127,11 +149,11 @@ AH = y + rowh
 atlas = np.zeros((AH, AW, 4), np.uint8)
 for name, (x, y, w, h) in pos.items(): atlas[y:y + h, x:x + w] = tiles[name]
 cv2.imwrite('assets/sprites.webp', atlas, [cv2.IMWRITE_WEBP_QUALITY, 92])
-open('js/atlas.js', 'w').write('// tools/slice.py 가 만든 파일 — 손으로 고치지 않는다\nexport const AW = %d, AH = %d;\nexport const ATLAS = ' % (AW, AH) + json.dumps(dict(sorted(pos.items())), separators=(',', ':')) + ';\n')
+open('js/atlas.js', 'w').write('// tools/slice.py 가 만든 파일 — 손으로 고치지 않는다\nexport const AW = %d, AH = %d;\nexport const STEP = ' % (AW, AH) + json.dumps(STEP, separators=(',', ':')) + ';\nexport const ATLAS = ' + json.dumps(dict(sorted(pos.items())), separators=(',', ':')) + ';\n')
 # 확인용: 어두운 바탕에 올려 보기
 chk = np.zeros((AH, AW, 3), np.uint8); chk[:] = (90, 60, 40)
 al = atlas[:, :, 3:4] / 255.0; chk = (chk * (1 - al) + atlas[:, :, :3] * al).astype(np.uint8)
 for name, (x, y, w, h) in pos.items(): cv2.putText(chk, name, (x + 2, y + 12), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
 cv2.imwrite('_work/chk.jpg', chk); print(len(pos), atlas.shape)
-open('js/atlas.js', 'w').write('// tools/slice.py 가 만든 파일 — 손으로 고치지 않는다\nexport const AW = %d, AH = %d;\nexport const ATLAS = ' % (AW, AH) + json.dumps(dict(sorted(pos.items())), separators=(',', ':')) + ';\n')
+open('js/atlas.js', 'w').write('// tools/slice.py 가 만든 파일 — 손으로 고치지 않는다\nexport const AW = %d, AH = %d;\nexport const STEP = ' % (AW, AH) + json.dumps(STEP, separators=(',', ':')) + ';\nexport const ATLAS = ' + json.dumps(dict(sorted(pos.items())), separators=(',', ':')) + ';\n')
 
