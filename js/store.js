@@ -7,7 +7,7 @@ export const today = (d = new Date()) => d.getFullYear() + '-' + pad2(d.getMonth
 
 const fresh = () => ({
   v: 2, coins: 300, gems: 5, chars: {}, cur: '', tix: {}, unl: {}, up: { hp: 0, magnet: 0, fever: 0, coin: 0, jelly: 0 },
-  cos: { own: {}, on: {} }, stages: {}, day: { d: '', ok: 0, jelly: 0, fever: 0, pass: 0, claimed: {}, tix: {} },
+  stages: {}, day: { d: '', ok: 0, jelly: 0, fever: 0, pass: 0, claimed: {}, tix: {} },
   att: { last: '', streak: 0 }, grade: '', pity: 0, sound: true, stats: { runs: 0, best: 0, streak: 0 }, round: {},
 });
 
@@ -19,13 +19,17 @@ export function load(id) {
   let raw = null;
   try { raw = JSON.parse(localStorage.getItem(KEY(who)) || 'null'); } catch (e) {}
   const f = fresh();
-  S = raw && raw.v >= 1 ? { ...f, ...raw, tix: { ...raw.tix }, unl: { ...raw.unl }, up: { ...f.up, ...raw.up }, cos: { own: {}, on: {}, ...raw.cos }, day: { ...f.day, ...raw.day }, att: { ...f.att, ...raw.att }, stats: { ...f.stats, ...raw.stats } } : f;
+  S = raw && raw.v >= 1 ? { ...f, ...raw, tix: { ...raw.tix }, unl: { ...raw.unl }, up: { ...f.up, ...raw.up }, day: { ...f.day, ...raw.day }, att: { ...f.att, ...raw.att }, stats: { ...f.stats, ...raw.stats } } : f;
   S.migrated = 0;
+  // 옷장을 없앴다(2026-12-17): 예전에 산 옷은 한 벌에 보석 5개로 돌려준다
+  const worn = Object.keys((S.cos && S.cos.own) || {}).length;
+  if (worn) { S.gems += worn * 5; S.migrated += worn * 5; save(); }
+  delete S.cos;
   // 예전 판(컷 그림 친구 c01~c46) → 관절 친구로 바뀜: 예전 친구는 보석으로 돌려주고 첫 친구를 다시 고른다
   if (raw && raw.v === 1) {
     let gems = 0;
     for (const [id, o] of Object.entries(S.chars)) if (!CHAR[id]) { gems += OLD_REFUND(o.st || 1, o.lv || 1); delete S.chars[id]; }
-    S.gems += gems; S.migrated = gems; S.v = 2; S.pity = 0;
+    S.gems += gems; S.migrated += gems; S.v = 2; S.pity = 0;
     if (!CHAR[S.cur]) S.cur = Object.keys(S.chars)[0] || '';
     save();
   }

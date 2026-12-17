@@ -68,6 +68,24 @@ def cut(path):
     if 'pelvis' not in got and 'torso' in got:
         t = got['torso']; yy = np.arange(t['m'].shape[0])[:, None] + t['y0']
         got['pelvis'] = dict(t, m=t['m'] & (yy >= 1800)); got['torso'] = dict(t, m=t['m'] & (yy < 1800))
+    # 머리·몸통·골반: 흰 얼굴·흰 배가 잘린 목으로 바탕과 이어져 지워지는 일이 있어(펭귄 얼굴) 구멍을 메운다
+    for k in ('head', 'torso', 'pelvis'):
+        if k in got:
+            m = got[k]['m']; mm = ndi.binary_fill_holes(m)
+            if k == 'head':   # 머리 아래(잘린 목)는 선이 없어 흰 얼굴이 아래로 새어 나감 → 목 아래 몇 줄을 가로로 메우고 다시 구멍 메우기
+                ys = np.nonzero(mm.any(1))[0]
+                if len(ys):
+                    y0, y1 = ys[0], ys[-1]; hh = y1 - y0
+                    sealed = mm.copy()
+                    for y in range(int(y1 - hh * 0.06), y1 + 1):
+                        xs = np.nonzero(mm[y])[0]
+                        if len(xs): sealed[y, xs[0]:xs[-1] + 1] = True
+                    add = ndi.binary_fill_holes(sealed) & ~mm
+                    lb2, n2 = ndi.label(add); area = mm.sum()
+                    for j in range(1, n2 + 1):     # 넓은 덩어리(흰 얼굴)만 살리고, 막느라 생긴 가는 줄은 버림
+                        cm = lb2 == j
+                        if cm.sum() > area * 0.03: mm |= cm
+            got[k] = dict(got[k], m=mm)
     parts = {k: rgba(im, got[k]) for k in SLOTS if k in got}
     # 무기가 다리에 붙어 한 덩어리가 된 시트(예: 활) → 그 다리는 버리고 옆의 다른 다리 그림을 씀
     for leg, alt in (('fleg', 'bleg'), ('bleg', 'fleg')):
@@ -124,10 +142,12 @@ def rig_points(P):
     R = {}
     hd = P['head']; h, w = hd.shape[:2]
     by = np.nonzero(hd[..., 3].max(1) > 128)[0][-1]
-    R['head'] = dict(pivot=(rowmid(hd, by - h * 0.03), by - h * 0.07))
+    R['head'] = dict(pivot=(rowmid(hd, by - h * 0.03), by - h * 0.05))
     to = P['torso']; h, w = to.shape[:2]
     ty = np.nonzero(to[..., 3].max(1) > 128)[0][0]
-    neck = (rowmid(to, ty + h * 0.06), ty + h * 0.12)
+    # 목: 시트 완성 그림처럼 큰 머리가 어깨 아래까지 내려와 몸통 윗부분을 덮게(몸통 위에서 42%, 조금 앞으로).
+    # 몸통 위 끝에 붙이면 몸통의 목 부분이 다 보여 목이 길어 보였다(2026-12-17)
+    neck = (rowmid(to, ty + h * 0.06) + w * 0.05, ty + h * 0.42)
     R['torso'] = dict(pivot=(rowmid(to, h * 0.9), h * 0.9), neck=neck, shF=(w * 0.68, h * 0.3), shB=(w * 0.32, h * 0.33))
     pe = P['pelvis']; h, w = pe.shape[:2]
     R['pelvis'] = dict(pivot=(w * 0.5, h * 0.2), torso=(w * 0.5, h * 0.17), hipF=(w * 0.6, h * 0.58), hipB=(w * 0.38, h * 0.58), tail=(w * 0.12, h * 0.38))

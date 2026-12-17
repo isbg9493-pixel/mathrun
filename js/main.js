@@ -1,6 +1,6 @@
 // 화면 흐름: boot → (login) → lobby ⇄ page(단원·뽑기·캐릭터·강화·옷장·미션·랭킹) → run → result → lobby
 import { ATLAS, PAGES as IMG_PAGES, SIZES, STEP } from './atlas.js';
-import { CHARS, CHAR, JOBS, FAMS, FAM_FX, famTier, famCount, MAX_STAR, starCost, starFx, starText, face, RAR, SKILLS, skillVal, STARTERS, MAX_LV, lvCost, VILLAGES, villageOf, UNLOCKS, GACHA_RATE, TIX_PASS, TIX_FIRST, TIX_DAY_UNIT, UPS, upCost, MAX_UP, COSTUMES, COS, SLOTS, THEMES, PASS_OK, CONTINUE_COST } from './data.js';
+import { CHARS, CHAR, JOBS, FAMS, FAM_FX, famTier, famCount, MAX_STAR, starCost, starFx, starText, face, RAR, SKILLS, skillVal, STARTERS, MAX_LV, lvCost, VILLAGES, villageOf, UNLOCKS, GACHA_RATE, TIX_PASS, TIX_FIRST, TIX_DAY_UNIT, UPS, upCost, MAX_UP, THEMES, PASS_OK, CONTINUE_COST } from './data.js';
 import { S, load, save, give, pay, attend, addChar, starOf, starUp, rollGacha, missionState, missionDot, rollDay, unlocked, villageHave, earnTix, tixAll } from './store.js';
 import { RIGDATA, RIG_PAGES, RIG_SIZES, drawRig, poseRun } from './rig.js';
 import { loadEngine, units, drill, pretty } from './engine.js';
@@ -135,6 +135,7 @@ function enterGame() {
   bindControls();
   if (!curChar()) return starter();
   lobby(true);
+  if (S.migrated) toast(`옷장이 없어졌어요. 예전에 산 옷은 ${ICO_G} ${S.migrated}개로 돌려받았어요.`, 3600);
 }
 function starter() {
   show('lobby'); lobbyDraw();
@@ -153,7 +154,7 @@ function lobbyDraw() {
   $('heroName').textContent = c ? c.name : '';
   $('heroJob').innerHTML = c ? `${starRow(starOf(c.id))} Lv.${S.chars[c.id].lv} · ${FAMS[c.fam].icon} ${JOBS[c.job].name} · ${JOBS[c.job].skill}` : '';
   const hh = Math.max(150, Math.min(300, Math.round(window.innerHeight * 0.34)));
-  $('hero').innerHTML = c ? heroHTML(c.id, S.cos.on, hh) : '';
+  $('hero').innerHTML = c ? heroHTML(c.id, {}, hh) : '';
   top();
 }
 function lobby(first) {
@@ -175,7 +176,7 @@ $('who').onclick = () => {
 };
 
 // ───────── 공통 창 ─────────
-const PAGES = { stage: ['어디를 달릴까?', pgStage], gacha: ['캡슐 뽑기', pgGacha], chars: ['캐릭터', pgChars], upgrade: ['강화', pgUpgrade], closet: ['옷장', pgCloset], mission: ['오늘의 미션', pgMission], rank: ['이번 주 랭킹', pgRank] };
+const PAGES = { stage: ['어디를 달릴까?', pgStage], gacha: ['캡슐 뽑기', pgGacha], chars: ['캐릭터', pgChars], upgrade: ['강화', pgUpgrade], mission: ['오늘의 미션', pgMission], rank: ['이번 주 랭킹', pgRank] };
 let pageNow = '';
 function page(name) {
   pageNow = name; show('page');
@@ -311,25 +312,6 @@ function pgUpgrade(body) {
   };
 }
 
-// 옷장
-function pgCloset(body) {
-  const c = curChar();
-  body.innerHTML = `<div class="closet"><div class="preview">${heroHTML(c.id, S.cos.on, 200)}</div><div class="shelf">${Object.entries(SLOTS).map(([slot, name]) => `<h3>${name}</h3><div class="grid items">${COSTUMES.filter((k) => k.slot === slot).map((k) => {
-    const own = S.cos.own[k.id], on = S.cos.on[slot] === k.id;
-    return `<button class="card ${on ? 'cur' : ''}" data-k="${k.id}">${sp(k.id, 50, 70)}<b>${k.name}</b><small>${on ? '입는 중' : own ? '입기' : (k.cur === 'coins' ? ICO_C : ICO_G) + k.cost}</small></button>`;
-  }).join('')}</div>`).join('')}</div></div>`;
-  body.onclick = (e) => {
-    const b = e.target.closest('[data-k]'); if (!b) return;
-    const k = COS[b.dataset.k];
-    if (!S.cos.own[k.id]) {
-      if (!pay(k.cur, k.cost)) { sfx.hmm(); return toast(k.cur === 'coins' ? '코인이 모자라요.' : '보석이 모자라요.'); }
-      S.cos.own[k.id] = 1; S.cos.on[k.slot] = k.id; sfx.rare();
-    } else if (S.cos.on[k.slot] === k.id) { delete S.cos.on[k.slot]; sfx.tap(); }
-    else { S.cos.on[k.slot] = k.id; sfx.item(); }
-    save(); repaint();
-  };
-}
-
 // 미션
 function pgMission(body) {
   body.innerHTML = `<div class="list">${missionState().map((m) => `<div class="rowCard"><span class="t"><b>${m.name}</b><span class="prog"><i style="width:${m.now / m.need * 100}%"></i></span><small>${m.now} / ${m.need} · ${rewardText(m.reward)}</small></span>
@@ -389,7 +371,7 @@ async function play(unit) {
   show('run');
   const st = runStats();
   startRun({
-    qs, st, ch: curChar().id, run: curChar().run, rig: curChar().rig, job: JOBS[curChar().job], cos: S.cos.on, themeIdx: unit.th || 0, paintSprites: paint,
+    qs, st, ch: curChar().id, run: curChar().run, rig: curChar().rig, job: JOBS[curChar().job], cos: {}, themeIdx: unit.th || 0, paintSprites: paint,
     paintIcon: (el, name) => { el.classList.add('spr'); el.style.cssText = sprStyle(name, 44); },
     canContinue: () => new Promise((res) => {
       if (S.coins < CONTINUE_COST) return res(false);
@@ -431,7 +413,7 @@ async function result(unit, r, st) {
   show('result');
   r.clear ? sfx.win() : sfx.hmm();
   $('resBody').innerHTML = `<h2 class="ribbon">${prac ? (r.clear ? '연습 완주!' : '연습 끝!') : pass ? '단원 통과!' : r.clear ? '완주 성공!' : '여기까지 달렸어!'}</h2>
-    <div class="resTop">${heroHTML(S.cur, S.cos.on, 120)}<div><div class="stars big">${[1, 2, 3].map((n) => `<i class="${stars >= n ? 'on' : ''}" style="animation-delay:${n * 0.25}s">★</i>`).join('')}</div>
+    <div class="resTop">${heroHTML(S.cur, {}, 120)}<div><div class="stars big">${[1, 2, 3].map((n) => `<i class="${stars >= n ? 'on' : ''}" style="animation-delay:${n * 0.25}s">★</i>`).join('')}</div>
     <p class="score res">${r.score.toLocaleString()}${newBest ? ' <span class="new">최고!</span>' : ''}</p></div></div>
     <div class="resGrid"><span>한 번에 맞힌 문제<b>${r.firstOk} / ${r.total}</b></span><span>가장 긴 연속 정답<b>${r.maxCombo}</b></span><span>먹은 젤리<b>${r.jellies}</b></span><span>피버 타임<b>${r.fevers}번</b></span></div>
     <div class="gain"><span>${ICO_C}+${coins}</span>${gems ? `<span>${ICO_G}+${gems}</span>` : ''}${mkl && mkl.got ? `<span>${sp('u27', 24)}+${mkl.got} MKL</span>` : ''}${tix ? `<span>${tixIco(vil)} ${FAMS[vil].short} 티켓 +${tix}</span>` : ''}</div>

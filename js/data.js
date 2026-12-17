@@ -147,19 +147,7 @@ export const UPS = [
 export const upCost = (lv) => Math.round(120 * Math.pow(lv + 1, 1.6) / 10) * 10;
 export const MAX_UP = 10;
 
-// 의상 — slot: hat(머리)·back(등)·pet(친구)·aura(발밑)
-const K = (id, name, slot, cost, cur = 'coins') => ({ id, name, slot, cost, cur });
-export const COSTUMES = [
-  K('k01', '마법사 모자', 'hat', 400), K('k02', '황금 왕관', 'hat', 15, 'gems'), K('k03', '해적 모자', 'hat', 600),
-  K('k04', '흰 고양이 귀', 'hat', 500), K('k05', '검은 고양이 귀', 'hat', 500), K('k06', '꽃 화관', 'hat', 400),
-  K('k07', '깃털 모자', 'hat', 700), K('k08', '모험가 모자', 'hat', 600), K('k20', '분홍 리본', 'hat', 300),
-  K('k09', '별빛 망토', 'back', 800), K('k10', '붉은 망토', 'back', 800), K('k11', '요정 날개', 'back', 12, 'gems'),
-  K('k12', '박쥐 날개', 'back', 12, 'gems'),
-  K('k29', '아기 고양이', 'pet', 20, 'gems'), K('k30', '흰 강아지', 'pet', 20, 'gems'),
-  K('k31', '물방울 고리', 'aura', 900), K('k32', '보랏빛 불꽃', 'aura', 18, 'gems'),
-];
-export const COS = Object.fromEntries(COSTUMES.map((c) => [c.id, c]));
-export const SLOTS = { hat: '머리', back: '등', pet: '친구', aura: '발밑' };
+// 옷장(의상)은 2026-12-17 에 없앴다 — 관절 친구는 부위가 움직여 모자·망토를 맞춰 붙일 수 없어서. 예전에 산 옷은 보석으로 돌려준다(store.js)
 
 // 맵 테마 — top: 바닥 그림에서 발이 닿는 높이(그림 위에서부터 비율)
 export const THEMES = [

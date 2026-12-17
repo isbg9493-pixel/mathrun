@@ -15,7 +15,7 @@ export { RIG_PAGES, RIG_SIZES, RIGDATA };
 
 // 뼈대(모든 친구 공통): [이름, 부모, 부모 그림의 붙는 점 이름, 그리는 차례]. 부모가 먼저 나온다
 const BONES = [
-  ['pelvis', null, null, 6], ['torso', 'pelvis', 'torso', 7], ['head', 'torso', 'neck', 9], ['scarf', 'torso', 'neck', 8],
+  ['pelvis', null, null, 6], ['torso', 'pelvis', 'torso', 7], ['head', 'torso', 'neck', 10.5], ['scarf', 'torso', 'neck', 8],
   ['tail', 'pelvis', 'tail', 3],
   ['bthigh', 'pelvis', 'hipB', 1], ['bcalf', 'bthigh', 'tip', 2], ['fthigh', 'pelvis', 'hipF', 4], ['fcalf', 'fthigh', 'tip', 5],
   ['bua', 'torso', 'shB', 0], ['bla', 'bua', 'tip', 0.1], ['bhand', 'bla', 'tip', 0.2],
