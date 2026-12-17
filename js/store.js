@@ -1,5 +1,5 @@
 // 저장 — 이 기기(localStorage)에 학생마다 따로. 화면 코드는 S(지금 저장값)와 save()만 쓴다.
-import { CHAR, MISSIONS, ATTEND, DUP_SHARDS, GACHA, PITY, CHARS } from './data.js';
+import { CHAR, MAX_STAR, starCost, MISSIONS, ATTEND, DUP_SHARDS, GACHA, PITY, CHARS } from './data.js';
 
 const KEY = (who) => 'mathrun_save_' + who;
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -47,7 +47,7 @@ export function give(r) { if (!r) return; S.coins += r.coins || 0; S.gems += r.g
 export function pay(cur, n) { if (S[cur] < n) return false; S[cur] -= n; return true; }
 
 export function addChar(id) {            // → {isNew, shards}
-  if (!S.chars[id]) { S.chars[id] = { lv: 1, sh: 0 }; if (!S.cur) S.cur = id; return { isNew: true, shards: 0 }; }
+  if (!S.chars[id]) { S.chars[id] = { lv: 1, sh: 0, st: CHAR[id].rar }; if (!S.cur) S.cur = id; return { isNew: true, shards: 0 }; }
   const n = DUP_SHARDS[CHAR[id].rar]; S.chars[id].sh += n; return { isNew: false, shards: n };
 }
 
@@ -64,5 +64,17 @@ export function rollGacha(kind) {
   return { ch, ...addChar(ch.id) };
 }
 
+// 성급: 저장값이 없으면(예전 저장) 처음 별
+export const starOf = (id) => (S.chars[id] && S.chars[id].st) || (CHAR[id] ? CHAR[id].rar : 1);
+// 승급: 같은 친구 조각 + 코인 → 별 하나 더. → true | '이유'
+export function starUp(id) {
+  const o = S.chars[id], s = starOf(id); if (!o) return 'none';
+  if (s >= MAX_STAR) return 'max';
+  const c = starCost(s);
+  if (o.sh < c.shards) return 'shards';
+  if (S.coins < c.coins) return 'coins';
+  o.sh -= c.shards; S.coins -= c.coins; o.st = s + 1; save();
+  return true;
+}
 export const missionState = () => MISSIONS.map((m) => ({ ...m, now: Math.min(S.day[m.key] || 0, m.need), done: (S.day[m.key] || 0) >= m.need, claimed: !!S.day.claimed[m.id] }));
 export const missionDot = () => missionState().some((m) => m.done && !m.claimed);

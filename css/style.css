@@ -22,7 +22,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 button:focus-visible, input:focus-visible { outline: 4px solid var(--sky); outline-offset: 3px; }
 p { margin: .45em 0; line-height: 1.55; }
 b, strong { font-weight: 800; }
-.spr { display: inline-block; background-image: url(../assets/sprites.webp); background-repeat: no-repeat; flex: none; vertical-align: middle; }
+.spr { display: inline-block; background-repeat: no-repeat; flex: none; vertical-align: middle; }
 .grow { flex: 1; }
 .center { text-align: center; }
 .big { font-family: var(--fd); font-size: 1.45rem; margin: .4em 0; }
@@ -169,6 +169,8 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
 .card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 48%; border-radius: 19px 19px 0 0; background: var(--rk, transparent); opacity: .25; pointer-events: none; }
 .card.r1 { --rk: var(--r1); } .card.r2 { --rk: var(--r2); } .card.r3 { --rk: var(--r3); }
 .card.r4 { --rk: var(--r4); background: linear-gradient(#fff8dc, #ffe6a6); }
+.card.r5 { --rk: #ff5f6d; background: linear-gradient(#fff0f1, #ffd0d4); }
+.card.r6 { --rk: #12b886; background: linear-gradient(#e9fff6, #b9f2dc); }
 .card.cur { box-shadow: 0 5px 0 var(--ink), 0 0 0 5px var(--mint); }
 .card.lock .spr, .lockBig .spr { filter: brightness(0); opacity: .25; }
 .cards3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; }
@@ -291,3 +293,23 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* 성급 별 줄 · 계열 딱지 · 도감 (2026-12-17 밤) */
+.srow { display: inline-block; font-family: var(--fd); color: var(--lemon); letter-spacing: -1px; text-shadow: 1px 0 var(--ink), -1px 0 var(--ink), 0 1px var(--ink), 0 -1px var(--ink), 0 2px 0 var(--ink); line-height: 1; }
+.srow i { font-style: normal; color: #ddd3f2; }
+.card .srow { position: absolute; top: 6px; left: 0; right: 0; text-align: center; font-size: .9rem; }
+.card > .spr { margin-top: 10px; }
+.cbig { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 2px 0 8px; }
+.cbig .srow { font-size: 1.6rem; }
+.nameplate small .srow { font-size: .9rem; margin-right: 2px; }
+.tag.fam { color: #fff; }
+.tabs.fams { overflow-x: auto; scrollbar-width: none; }
+.tabs.fams button { flex: none; padding: 0 14px; font-size: .95rem; white-space: nowrap; }
+.dex { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 0 14px; }
+.dex > span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px 6px 8px; border-radius: 999px; background: #fff; border: 3px solid var(--ink); font-size: .85rem; font-weight: 700; color: var(--mute); white-space: nowrap; }
+.dex > span b { color: #fff; background: var(--fc); border-radius: 999px; padding: 2px 10px; font-weight: 800; }
+.dex.one { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 16px; border-radius: 18px; background: #fff; border: 3px solid var(--ink); border-left: 12px solid var(--fc); box-shadow: 0 4px 0 var(--ink); }
+.dex.one b { font-weight: 800; font-size: 1.05rem; } .dex.one span { font-weight: 700; } .dex.one small { color: var(--mute); font-weight: 700; }
+.fico { width: 40px; text-align: center; font-size: 1.6rem; flex: none; }
+.skillBox[style*="--fc"] { border-left: 10px solid var(--fc); }
+.dex.one > span { display: block; padding: 0; border: 0; background: none; border-radius: 0; white-space: normal; font-size: .95rem; color: var(--ink); }

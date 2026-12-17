@@ -1,7 +1,7 @@
 // 화면 흐름: boot → (login) → lobby ⇄ page(단원·뽑기·캐릭터·강화·옷장·미션·랭킹) → run → result → lobby
-import { ATLAS, AW, AH, STEP } from './atlas.js';
-import { CHARS, CHAR, JOBS, face, RAR, SKILLS, skillVal, STARTERS, MAX_LV, lvCost, GACHA, UPS, upCost, MAX_UP, COSTUMES, COS, SLOTS, THEMES, PASS_OK, CONTINUE_COST } from './data.js';
-import { S, load, save, give, pay, attend, addChar, rollGacha, missionState, missionDot, rollDay } from './store.js';
+import { ATLAS, PAGES as IMG_PAGES, SIZES, STEP } from './atlas.js';
+import { CHARS, CHAR, JOBS, FAMS, FAM_FX, famTier, famCount, MAX_STAR, starCost, starFx, starText, face, RAR, SKILLS, skillVal, STARTERS, MAX_LV, lvCost, GACHA, UPS, upCost, MAX_UP, COSTUMES, COS, SLOTS, THEMES, PASS_OK, CONTINUE_COST } from './data.js';
+import { S, load, save, give, pay, attend, addChar, starOf, starUp, rollGacha, missionState, missionDot, rollDay } from './store.js';
 import { loadEngine, units, drill, pretty } from './engine.js';
 import { HUB, connect, login, hasPin, logout, balance, earnPass } from './hub.js';
 import { atlasReady, startRun, stopRun, pauseRun, bindControls } from './run.js';
@@ -16,9 +16,15 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 function sprStyle(name, h, maxW) {
   const a = ATLAS[name]; if (!a) return '';
   let s = h / a[3]; if (maxW && a[2] * s > maxW) s = maxW / a[2];
-  return `width:${a[2] * s}px;height:${a[3] * s}px;background-size:${AW * s}px ${AH * s}px;background-position:${-a[0] * s}px ${-a[1] * s}px`;
+  const pg = SIZES[a[4] || 0];
+  return `width:${a[2] * s}px;height:${a[3] * s}px;background-image:url(${IMG_PAGES[a[4] || 0]});background-size:${pg[0] * s}px ${pg[1] * s}px;background-position:${-a[0] * s}px ${-a[1] * s}px`;
 }
 const sp = (name, h, maxW, cls = '') => `<i class="spr ${cls}" style="${sprStyle(name, h, maxW)}"></i>`;
+// 별 줄(★ 채운 것 / 빈 것) · 계열 딱지
+const starRow = (n, all = 0) => `<span class="srow">${'★'.repeat(n)}${all ? `<i>${'★'.repeat(Math.max(0, all - n))}</i>` : ''}</span>`;
+const famTag = (f) => `<span class="tag fam" style="background:${FAMS[f].color}">${FAMS[f].icon} ${FAMS[f].name}</span>`;
+const famHave = (f) => CHARS.filter((c) => c.fam === f && S.chars[c.id]).length;
+const famLv = (f) => famTier(famHave(f), famCount(f));
 // 화폐 그림(글자 사이에 넣는 작은 아이콘)
 const ICO_C = sp('j21', 22), ICO_G = sp('j10', 22);
 function paint(root = document) {
@@ -123,7 +129,7 @@ function starter() {
   show('lobby'); lobbyDraw();
   const m = modal(`<h2 class="ribbon">함께 달릴 첫 친구를 골라요</h2><div class="cards3">${STARTERS.map((id) => {
     const c = CHAR[id];
-    return `<button class="card r1" data-id="${id}">${sp(face(id), 110)}<b>${c.name}</b><small><span class="tag job">${JOBS[c.job].name}</span> ${JOBS[c.job].skill}<br>${JOBS[c.job].text}</small></button>`;
+    return `<button class="card r1" data-id="${id}">${sp(face(id), 110)}<b>${c.name}</b><small>${famTag(c.fam)} <span class="tag job">${JOBS[c.job].name}</span><br>${JOBS[c.job].skill} — ${JOBS[c.job].text}</small></button>`;
   }).join('')}</div>`);
   m.onclick = (e) => { const b = e.target.closest('.card'); if (!b) return; unlock(); sfx.rare(); addChar(b.dataset.id); S.cur = b.dataset.id; save(); closeModal(); m.onclick = null; lobby(true); };
 }
@@ -133,7 +139,7 @@ function lobbyDraw() {
   const c = curChar();
   $('who').querySelector('span').textContent = HUB.name || '손님';
   $('heroName').textContent = c ? c.name : '';
-  $('heroJob').textContent = c ? 'Lv.' + S.chars[c.id].lv + ' ' + JOBS[c.job].name + ' · ' + JOBS[c.job].skill : '';
+  $('heroJob').innerHTML = c ? `${starRow(starOf(c.id))} Lv.${S.chars[c.id].lv} · ${FAMS[c.fam].icon} ${JOBS[c.job].name} · ${JOBS[c.job].skill}` : '';
   const hh = Math.max(150, Math.min(300, Math.round(window.innerHeight * 0.34)));
   $('hero').innerHTML = c ? heroHTML(c.id, S.cos.on, hh) : '';
   top();
@@ -219,20 +225,40 @@ function reveal(got) {
 }
 
 // 캐릭터
+let famPick = 'all';
 function pgChars(body) {
-  body.innerHTML = `<div class="grid chars">${CHARS.map((c) => { const o = S.chars[c.id]; return `<button class="card r${c.rar} ${o ? '' : 'lock'} ${S.cur === c.id ? 'cur' : ''}" data-id="${c.id}">${sp(face(c.id), 70)}<b>${o ? c.name : '???'}</b><small>${JOBS[c.job].name} · ${o ? 'Lv.' + o.lv : RAR[c.rar].name}</small></button>`; }).join('')}</div>`;
-  body.onclick = (e) => { const b = e.target.closest('[data-id]'); if (b) { sfx.tap(); charInfo(b.dataset.id); } };
+  const list = CHARS.filter((c) => famPick === 'all' || c.fam === famPick);
+  const tabs = `<div class="tabs fams"><button class="${famPick === 'all' ? 'on' : ''}" data-f="all">전체</button>${Object.entries(FAMS).map(([k, f]) => `<button class="${famPick === k ? 'on' : ''}" data-f="${k}">${f.icon} ${f.name}</button>`).join('')}</div>`;
+  const dex = famPick === 'all'
+    ? `<div class="dex">${Object.entries(FAMS).map(([k, f]) => `<span style="--fc:${f.color}"><b>${f.icon} ${f.name}</b>${famHave(k)}/${famCount(k)} · 특성 ${'Ⅰ Ⅱ Ⅲ'.split(' ')[famLv(k) - 1]}단계</span>`).join('')}</div>`
+    : (() => { const f = FAMS[famPick], t = famLv(famPick); return `<div class="dex one" style="--fc:${f.color}"><b>${f.icon} ${f.name} 계열 특성 · ${f.trait} ${'Ⅰ Ⅱ Ⅲ'.split(' ')[t - 1]}단계</b><span>이 계열 친구로 달리면: ${f.text(t)}</span><small>모은 친구 ${famHave(famPick)}/${famCount(famPick)} — 절반 넘게 모으면 Ⅱ단계, 모두 모으면 Ⅲ단계</small></div>`; })();
+  body.innerHTML = tabs + dex + `<div class="grid chars">${list.map((c) => {
+    const o = S.chars[c.id], st = o ? starOf(c.id) : c.rar;
+    return `<button class="card r${Math.min(st, 6)} ${o ? '' : 'lock'} ${S.cur === c.id ? 'cur' : ''}" data-id="${c.id}">${starRow(st)}${sp(face(c.id), 74, 100)}<b>${o ? c.name : '???'}</b><small>${FAMS[c.fam].icon} ${JOBS[c.job].name}${o ? ' · Lv.' + o.lv : ''}</small></button>`;
+  }).join('')}</div>`;
+  body.onclick = (e) => {
+    const f = e.target.closest('[data-f]'); if (f) { famPick = f.dataset.f; sfx.tap(); return repaint(); }
+    const b = e.target.closest('[data-id]'); if (b) { sfx.tap(); charInfo(b.dataset.id); }
+  };
 }
 function charInfo(id) {
-  const c = CHAR[id], o = S.chars[id], sk = SKILLS[c.skill];
-  if (!o) { modal(`<h2 class="ribbon">${RAR[c.rar].name} 친구</h2><div class="lockBig">${sp(face(id), 150)}</div><p><span class="tag job">${JOBS[c.job].name}</span> ${JOBS[c.job].skill}</p><p>뽑기에서 만날 수 있어요.</p><button class="btn gold" id="mOk">확인</button>`); $('mOk').onclick = closeModal; return; }
-  const cost = lvCost(o.lv), max = o.lv >= MAX_LV;
-  modal(`<h2 class="ribbon" style="--rb:${RAR[c.rar].color}">${c.name}</h2>${sp(face(id), 150)}
-    <p><span class="tag" style="background:${RAR[c.rar].color}">${RAR[c.rar].name}</span> <span class="tag job">${JOBS[c.job].name}</span> Lv.${o.lv} · 조각 ${o.sh}</p>
+  const c = CHAR[id], o = S.chars[id], sk = SKILLS[c.skill], F = FAMS[c.fam];
+  if (!o) {
+    modal(`<h2 class="ribbon" style="--rb:${RAR[c.rar].color}">처음 ${RAR[c.rar].name} 친구</h2><div class="lockBig">${sp(face(id), 150, 200)}</div>
+      <p>${famTag(c.fam)} <span class="tag job">${JOBS[c.job].name}</span> ${JOBS[c.job].skill}</p><p>뽑기에서 만날 수 있어요.</p><button class="btn gold" id="mOk">확인</button>`);
+    $('mOk').onclick = closeModal; return;
+  }
+  const st = starOf(id), cost = lvCost(o.lv), max = o.lv >= MAX_LV, sc = starCost(st), smax = st >= MAX_STAR;
+  modal(`<h2 class="ribbon" style="--rb:${RAR[Math.min(st, 6)].color}">${c.name}</h2>
+    <div class="cbig">${starRow(st, MAX_STAR)}${heroHTML(id, {}, 150)}</div>
+    <p>${famTag(c.fam)} <span class="tag job">${JOBS[c.job].name}</span> Lv.${o.lv} · 조각 ${o.sh}</p>
     <div class="skillBox">${sp(JOBS[c.job].icon, 40)}<span><b>특수 스킬 · ${JOBS[c.job].skill}</b><small>${JOBS[c.job].text}</small></span></div>
-    <p><b>${sk.name}</b> · ${sk.text(skillVal(c, o.lv))}${max ? '' : ` → <b>${sk.text(skillVal(c, o.lv + 1))}</b>`}</p>
+    <div class="skillBox" style="--fc:${F.color}"><span class="fico">${F.icon}</span><span><b>계열 특성 · ${F.trait} ${'Ⅰ Ⅱ Ⅲ'.split(' ')[famLv(c.fam) - 1]}단계</b><small>${F.text(famLv(c.fam))} (${F.name} 친구 ${famHave(c.fam)}/${famCount(c.fam)})</small></span></div>
+    <div class="skillBox"><span class="fico">⭐</span><span><b>성급 ${RAR[st].name}</b><small>${starText(st)}${smax ? '' : `<br>→ ${RAR[st + 1].name}: ${starText(st + 1)}`}</small></span></div>
+    <p><b>${sk.name}</b> · ${sk.text(skillVal(c, o.lv, st))}${max ? '' : ` → <b>${sk.text(skillVal(c, o.lv + 1, st))}</b>`}</p>
     <div class="row"><button class="btn" id="mNo">닫기</button>
     ${max ? '' : `<button class="btn" id="mUp">레벨 업 · ${ICO_C}${cost.coins} + 조각 ${cost.shards}</button>`}
+    ${smax ? '' : `<button class="btn gum" id="mStar">${RAR[st + 1].name} 승급 · 조각 ${sc.shards} + ${ICO_C}${sc.coins}</button>`}
     ${S.cur === id ? '' : '<button class="btn gold" id="mSel">이 친구로!</button>'}</div>`);
   $('mNo').onclick = closeModal;
   if ($('mSel')) $('mSel').onclick = () => { S.cur = id; save(); sfx.ok(); closeModal(); repaint(); };
@@ -240,6 +266,12 @@ function charInfo(id) {
     if (o.sh < cost.shards) { sfx.hmm(); return toast('조각이 모자라요. 뽑기에서 같은 친구를 만나면 생겨요.'); }
     if (!pay('coins', cost.coins)) { sfx.hmm(); return toast('코인이 모자라요.'); }
     o.sh -= cost.shards; o.lv++; save(); sfx.rare(); charInfo(id); top();
+  };
+  if ($('mStar')) $('mStar').onclick = () => {
+    const r = starUp(id);
+    if (r === 'shards') { sfx.hmm(); return toast(`조각이 ${sc.shards}개 필요해요. 같은 친구를 또 뽑으면 생겨요.`); }
+    if (r === 'coins') { sfx.hmm(); return toast('코인이 모자라요.'); }
+    if (r === true) { sfx.fever(); toast(`${c.name} ${RAR[st + 1].name} 승급!`); charInfo(id); top(); }
   };
 }
 
@@ -310,14 +342,16 @@ const prac0 = () => !!HUB.grade && +S.grade.slice(1) < HUB.grade;   // 지금 �
 
 // ───────── 달리기 ─────────
 function runStats() {
-  const c = curChar(), lv = S.chars[c.id].lv, v = skillVal(c, lv), is = (k) => (c.skill === k ? v : 0);
+  const c = curChar(), lv = S.chars[c.id].lv, st = starOf(c.id), v = skillVal(c, lv, st), is = (k) => (c.skill === k ? v : 0);
+  const sf = starFx(st), ff = FAM_FX[c.fam](famLv(c.fam));
   return {
-    maxHp: 100 + S.up.hp * 6 + is('hp') + is('jump'),
-    magnet: 5 + S.up.magnet * 0.5 + is('magnet'),
-    fever: 6 + S.up.fever * 0.4 + is('fever'),
-    coinMul: 1 + S.up.coin * 0.05 + is('coin') / 100,
-    jellyMul: 1 + S.up.jelly * 0.08 + is('score') / 100,
-    shields: Math.floor(is('shield')), heal: is('heal'), jumps: c.skill === 'jump' ? 3 : 2, revive: is('revive'),
+    maxHp: 100 + S.up.hp * 6 + is('hp') + is('jump') + sf.hp + (ff.hp || 0),
+    magnet: 5 + S.up.magnet * 0.5 + is('magnet') + (ff.magnet || 0),
+    fever: 6 + S.up.fever * 0.4 + is('fever') + (ff.fever || 0),
+    coinMul: 1 + S.up.coin * 0.05 + is('coin') / 100 + (ff.coin || 0) / 100,
+    jellyMul: 1 + S.up.jelly * 0.08 + is('score') / 100 + sf.jelly / 100,
+    shields: Math.floor(is('shield')) + (ff.shields || 0), heal: is('heal') + (ff.heal || 0), jumps: c.skill === 'jump' ? 3 : 2, revive: is('revive'),
+    gaugeMul: sf.gaugeMul, sp0: sf.sp0,
   };
 }
 let lastUnit = null;

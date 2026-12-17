@@ -1,13 +1,14 @@
 // 달리기 한 판 — 캔버스 게임 + 문제 구간(슬로모션 · 정답 젤리)
 // 밖에서 쓰는 것: atlasReady, startRun(opts), pauseRun(bool), stopRun()
-import { ATLAS, STEP } from './atlas.js';
+import { ATLAS, STEP, PAGES } from './atlas.js';
 import { THEMES } from './data.js';
 import { check, pretty } from './engine.js';
 import { sfx } from './sfx.js';
 
-const img = new Image();
-export const atlasReady = new Promise((res) => { img.onload = res; img.onerror = res; });
-img.src = 'assets/sprites.webp';
+// 그림 장(여러 장): ATLAS[이름][4] = 장 번호
+const IMGS = PAGES.map((p) => { const i = new Image(); i.src = p; return i; });
+export const atlasReady = Promise.all(IMGS.map((i) => new Promise((res) => { if (i.complete) res(); else { i.onload = res; i.onerror = res; } })));
+const img = IMGS[0];
 
 const $ = (id) => document.getElementById(id);
 const STRIDE = 78;   // 한 걸음에 달리는 거리(px) — 걸음마다 컷이 바뀌고 몸이 한 번 튄다
@@ -40,9 +41,9 @@ function spr(name, x, y, h, o) {
     if (o.rot) ctx.rotate(o.rot);
     ctx.scale((o.flip ? -1 : 1) * (o.sx || 1), o.sy || 1);
     if (o.alpha != null) ctx.globalAlpha *= o.alpha;
-    ctx.drawImage(img, a[0], a[1], a[2], a[3], -w / 2, -h, w, h);
+    ctx.drawImage(IMGS[a[4] || 0], a[0], a[1], a[2], a[3], -w / 2, -h, w, h);
     ctx.restore();
-  } else ctx.drawImage(img, a[0], a[1], a[2], a[3], x - w / 2, y - h, w, h);
+  } else ctx.drawImage(IMGS[a[4] || 0], a[0], a[1], a[2], a[3], x - w / 2, y - h, w, h);
   return w;
 }
 const sprW = (name, h) => { const a = ATLAS[name]; return a ? a[2] * h / a[3] : 0; };
@@ -110,7 +111,7 @@ export function startRun(o) {
     feverN: 0, feverT: 0, fevers: 0, feverWait: false, magnetT: 0, dashT: 0, shields: st.shields, inv: 0,
     nextAsk: 4.5, theme: o.themeIdx % THEMES.length, flash: 0, shake: 0, revived: false, contUsed: false,
     p: { y: GY, vy: 0, ground: true, jumps: 0, slide: false, ox: 0, land: 0, pety: GY }, leap: null, goal: null, paused: false, ended: false,
-    tries: 0, askT: 0, busy: false, sp: 0, flyT: 0, giantT: 0, skills: 0,
+    tries: 0, askT: 0, busy: false, sp: st.sp0 || 0, flyT: 0, giantT: 0, skills: 0,
   };
   const jb = o.job; $('skillName').textContent = jb ? jb.skill : '';
   if (jb && o.paintIcon) o.paintIcon($('skillIcon'), jb.icon);
@@ -241,7 +242,7 @@ function judge(op, btn, tx, ty) {
     G.log[G.qi] = { id: q.id || q.type, text: q.text, answer: q.answer, first, tries: G.tries + 1 };
     G.done++;
     if (first) {
-      G.firstOk++; G.combo++; G.sp = Math.min(100, G.sp + 30); G.maxCombo = Math.max(G.maxCombo, G.combo);
+      G.firstOk++; G.combo++; G.sp = Math.min(100, G.sp + 30 * (G.st.gaugeMul || 1)); G.maxCombo = Math.max(G.maxCombo, G.combo);
       const bonus = Math.max(0, Math.round(300 - G.askT * 20)), pts = 500 + bonus + G.combo * 50;
       G.score += pts; floatText(tx, ty - 70, '+' + pts, '#ffe066', 30);
       if (G.combo >= 2) floatText(tx, ty - 110, G.combo + '연속!', '#ff8fab', 28);
@@ -410,7 +411,7 @@ function collect(o, sx, oy) {
     else { const n = 30; G.coins += n; floatText(sx, oy - 50, '코인 +' + n, '#ffd43b'); }
     return;
   }
-  G.jellies++; G.eatN++; G.sp = Math.min(100, G.sp + (o.k === 'star' ? 3 : 1.6));
+  G.jellies++; G.eatN++; G.sp = Math.min(100, G.sp + (o.k === 'star' ? 3 : 1.6) * (st.gaugeMul || 1));
   const mul = (fever ? 2 : 1);
   if (o.k === 'coin') { G.coins += mul; G.score += 5 * mul; if (G.eatN % 2 === 0) sfx.coin(); }
   else { G.score += Math.round((o.k === 'star' ? 50 : 10) * st.jellyMul * mul); sfx.eat(G.eatN); }
