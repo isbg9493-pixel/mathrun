@@ -114,15 +114,16 @@ export function drawRef(ctx, id, which, x, y, h) {
 export const refRatio = (id, which) => { const R = RIGDATA[id]; return R && R.p[which] ? R.p[which][3] / rigHeight(id) : 1; };
 
 // ───────── 자세 ─────────
-// 달리기: t = 0~1 한 걸음 돌이(두 발). 몸은 걸음마다 두 번 튀고, 팔은 다리와 반대로
+// 달리기: t = 0~1 한 걸음 돌이(두 발). 몸은 걸음마다 두 번 튀고, 팔은 다리와 반대로.
+// 무릎은 다리가 앞으로 나갈 때(허벅지 각이 줄어드는 cos>0 구간) 굽힌다 — 반대면 뒤로 걷는 문워크가 된다(2026-12-17 고침)
 export function poseRun(t, k = 1) {
   const p = t * Math.PI * 2, s = Math.sin(p), c = Math.cos(p), lift = (v) => Math.max(0, v);
   return {
     _lift: -Math.abs(Math.sin(p)) * 26 * k,
     pelvis: 4 * k, torso: 6 + 3 * Math.sin(p * 2) * k, head: -4 - 2 * Math.sin(p * 2) * k, scarf: -10 + 8 * Math.sin(p * 2),
     tail: -8 + 14 * Math.sin(p * 2),
-    fthigh: 90 - 38 * s * k, fcalf: 90 - 38 * s * k + 18 + 62 * lift(-c) * k,
-    bthigh: 90 + 38 * s * k, bcalf: 90 + 38 * s * k + 18 + 62 * lift(c) * k,
+    fthigh: 90 - 38 * s * k, fcalf: 90 - 38 * s * k + 18 + 62 * lift(c) * k,
+    bthigh: 90 + 38 * s * k, bcalf: 90 + 38 * s * k + 18 + 62 * lift(-c) * k,
     fua: 90 + 42 * s * k, fla: 90 + 42 * s * k - 80, fhand: -10,
     bua: 90 - 42 * s * k, bla: 90 - 42 * s * k - 80, bhand: 0,
   };
