@@ -1,72 +1,42 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>관절 캐릭터 시험 — 늑대 전사</title>
-<link rel="stylesheet" href="css/style.css?v=rig1">
+<title>관절 친구 시험장</title>
 <style>
-  body { overflow: auto; }
-  .rt { position: relative; min-height: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px 12px 30px; color: #fff; }
-  .rt h1 { margin: 0; font-family: var(--fd); font-weight: 400; font-size: 1.8rem; text-shadow: var(--stroke), 0 4px 0 var(--ink); }
-  .rt p { margin: 0; color: #d9caff; text-align: center; }
-  .cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; width: min(96vw, 1000px); }
-  .cmp figure { margin: 0; background: var(--cloud); border: 4px solid var(--ink); border-radius: 24px; box-shadow: 0 6px 0 var(--ink); overflow: hidden; }
-  .cmp figcaption { padding: 8px; text-align: center; font-family: var(--fd); color: var(--ink); font-size: 1.1rem; }
-  .cmp canvas { display: block; width: 100%; aspect-ratio: 4 / 3; background: linear-gradient(#cde9ff 0 70%, #9bd48a 70% 74%, #7a5a3a 74%); }
-  .ctl { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
-  .ctl .btn.on { background: linear-gradient(#ff9cc4, var(--gum) 50%, var(--gum2)); color: #fff; text-shadow: var(--stroke); }
-  .ctl label { display: flex; align-items: center; gap: 8px; font-weight: 800; }
-  @media (max-width: 640px) { .cmp { grid-template-columns: 1fr; } }
-</style></head>
-<body>
-<div id="sky" aria-hidden="true"></div>
-<div class="rt">
-  <h1>관절 캐릭터 시험</h1>
-  <p>왼쪽: 지금 방식(두 컷 번갈아 + 몸 튀기기) · 오른쪽: 관절 방식(부위를 관절에 꽂아 돌리기)</p>
-  <div class="ctl">
-    <button class="btn on" data-m="run">달리기</button><button class="btn" data-m="jump">점프</button>
-    <button class="btn" data-m="slide">슬라이드</button><button class="btn" data-m="idle">서 있기</button>
-    <label>빠르기 <input id="spd" type="range" min="0.2" max="2" step="0.1" value="1"></label>
-  </div>
-  <div class="cmp">
-    <figure><canvas id="a" width="800" height="600"></canvas><figcaption>지금 방식</figcaption></figure>
-    <figure><canvas id="b" width="800" height="600"></canvas><figcaption>관절 방식</figcaption></figure>
-  </div>
-</div>
+  body { margin: 0; background: #2b1747; font: 14px system-ui, sans-serif; color: #fff; }
+  h1 { margin: 14px; font-size: 20px; }
+  .ctl { margin: 0 14px 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .ctl button { font: inherit; padding: 6px 12px; border-radius: 10px; border: 2px solid #fff; background: none; color: #fff; }
+  .ctl button.on { background: #ffd23a; color: #2b1747; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 0 14px 20px; }
+  .grid div { background: #fbf8ff; border-radius: 12px; color: #2b1747; text-align: center; font-weight: 700; }
+  canvas { width: 100%; display: block; }
+</style></head><body>
+<h1>관절 친구 시험장 — 모든 친구가 같은 뼈대로 움직여요</h1>
+<div class="ctl"><button class="on" data-m="run">달리기</button><button data-m="jump">점프</button><button data-m="slide">슬라이드</button><button data-m="idle">서 있기</button><button data-m="ref">시트 그림</button></div>
+<div class="grid" id="g"></div>
 <script type="module">
-import { ATLAS, PAGES, STEP } from './js/atlas.js';
-import { drawRig, rigImage, poseRun, poseIdle, poseJump, poseSlide } from './js/rig.js';
-const IM = PAGES.map((p) => { const i = new Image(); i.src = p; return i; });
-rigImage('wolf');
-let mode = 'run', t0 = performance.now();
-document.querySelectorAll('[data-m]').forEach((b) => b.onclick = () => { mode = b.dataset.m; t0 = performance.now(); document.querySelectorAll('[data-m]').forEach((x) => x.classList.toggle('on', x === b)); });
-const spd = document.getElementById('spd');
-function spr(ctx, name, x, y, h, rot = 0, sx = 1, sy = 1) {
-  const a = ATLAS[name]; if (!a) return; const w = a[2] * h / a[3];
-  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(sx, sy);
-  ctx.drawImage(IM[a[4] || 0], a[0], a[1], a[2], a[3], -w / 2, -h, w, h); ctx.restore();
-}
-function shadow(ctx, x, y, w) { ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(x, y + 4, w, 12, 0, 0, 7); ctx.fill(); }
-function jumpState(t) { const T = 0.9, k = (t % T) / T, vy = -1100 + 2200 * k; return { lift: -Math.sin(k * Math.PI) * 170, vy }; }
+import { RIGDATA, rigReady, drawRig, drawRef, refRatio, poseRun, poseIdle, poseJump } from './js/rig.js';
+const ids = Object.keys(RIGDATA).sort(); let mode = 'run', t0 = performance.now();
+const g = document.getElementById('g');
+g.innerHTML = ids.map((id) => `<div><canvas width="300" height="300" data-id="${id}"></canvas>${id}</div>`).join('');
+document.querySelectorAll('[data-m]').forEach((b) => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll('[data-m]').forEach((x) => x.classList.toggle('on', x === b)); });
+await rigReady;
+const cvs = [...g.querySelectorAll('canvas')];
 function frame(now) {
   requestAnimationFrame(frame);
-  const t = (now - t0) / 1000 * +spd.value, GY = 440, X = 400, H = 300;
-  const ca = document.getElementById('a').getContext('2d'), cb = document.getElementById('b').getContext('2d');
-  for (const c of [ca, cb]) c.clearRect(0, 0, 800, 600);
-  // 땅 무늬(달리는 느낌)
-  for (const c of [ca, cb]) { c.fillStyle = 'rgba(255,255,255,.35)'; const off = mode === 'run' || mode === 'slide' ? (t * 420) % 80 : 0; for (let x = -off; x < 800; x += 80) c.fillRect(x, GY + 30, 40, 6); }
-  // 왼쪽: 지금 방식 (r14 = 늑대)
-  const ST = STEP.r14, stride = t * 420 / 78, si = Math.floor(stride), f = stride - si;
-  if (mode === 'run') { const up = Math.sin(f * Math.PI), cc = Math.max(0, 1 - f / 0.18); shadow(ca, X, GY, 70); spr(ca, 'r14f' + ST[si % 2], X, GY + 4 - up * 22, H * 0.83, 0.07, 1 - up * 0.02 + cc * 0.05, 1 + up * 0.035 - cc * 0.07); }
-  else if (mode === 'jump') { const j = jumpState(t); shadow(ca, X, GY, 60); spr(ca, 'r14f' + ST[0], X, GY + j.lift, H * 0.83, j.vy / 3000); }
-  else if (mode === 'slide') { shadow(ca, X, GY, 90); spr(ca, 'r14s' + (2 + Math.floor(t * 8) % 3), X, GY + 6, H * 0.83); }
-  else { shadow(ca, X, GY, 70); spr(ca, 'r14f1', X, GY + 4 - Math.abs(Math.sin(t * 3)) * 4, H * 0.83); }
-  // 오른쪽: 관절 방식
-  shadow(cb, X, GY, mode === 'slide' ? 110 : 70);
-  if (mode === 'run') drawRig(cb, 'wolf', X, GY, H, poseRun((t * 420 / 156) % 1));
-  else if (mode === 'jump') { const j = jumpState(t); drawRig(cb, 'wolf', X, GY + j.lift, H, poseJump(j.vy)); }
-  else if (mode === 'slide') drawRig(cb, 'wolf', X, GY, H, poseSlide(t));
-  else drawRig(cb, 'wolf', X, GY, H, poseIdle(t / 2));
+  const t = (now - t0) / 1000;
+  for (const c of cvs) {
+    const ctx = c.getContext('2d'), id = c.dataset.id; ctx.clearRect(0, 0, 300, 300);
+    ctx.fillStyle = '#d9cff0'; ctx.fillRect(0, 262, 300, 38);
+    const H = 200;
+    if (mode === 'run') drawRig(ctx, id, 150, 262, H, poseRun((t * 1.6) % 1));
+    else if (mode === 'idle') drawRig(ctx, id, 150, 262, H, poseIdle(t / 2));
+    else if (mode === 'jump') { const k = (t % 0.9) / 0.9; drawRig(ctx, id, 150, 262 - Math.sin(k * Math.PI) * 50, H, poseJump(-1100 + 2200 * k)); }
+    else if (mode === 'slide') drawRef(ctx, id, 'slide', 150, 262, H * refRatio(id, 'slide'));
+    else drawRef(ctx, id, 'run', 150, 262, H * refRatio(id, 'run'));
+  }
 }
 requestAnimationFrame(frame);
-window.__shot = (m, tt) => { mode = m; t0 = performance.now() - tt * 1000; };
+window.__mode = (m, tt) => { mode = m; t0 = performance.now() - tt * 1000; };
 </script>
 </body></html>

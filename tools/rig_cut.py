@@ -1,0 +1,209 @@
+"""관절 시트(#01~#50, 같은 틀) → 부위 그림 자르기 + 관절 자리 찾기 + 한 장으로 담기.
+  python3 tools/rig_cut.py            (_work/rig/NN.png 를 모두 읽음)
+→ assets/rig/rigN.webp (여러 장) + js/rigs.js (부위 좌표·관절 자리)
+시트 틀이 모두 같아서 부위는 '자리'로 찾는다: 부위 판의 덩어리마다 가운데가 가장 가까운 자리에 넣는다.
+다리는 시트의 '허벅지/종아리'가 둘 다 다리 통째라서, 곧은 쪽(종아리 자리) 다리를 무릎에서 나눠 허벅지·종아리로 쓴다."""
+import sys, os, glob, json, cv2, numpy as np
+from scipy import ndimage as ndi
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SC = 0.45                     # 시트 1752px → 게임 그림 배율
+TARGET_PAGE = 2048
+
+def mask(im):
+    """바탕(종이·격자) = 밝고 색이 거의 없는 곳 중 바깥과 이어진 곳. 나머지가 그림.
+    흰 털·흰 옷이 종이와 비슷해도 테두리 선(조금 두껍게 본)에 막혀 바깥과 안 이어지므로 그림으로 남는다."""
+    lab = cv2.cvtColor(im, cv2.COLOR_BGR2LAB).astype(np.int16)
+    L = lab[..., 0]; A = lab[..., 1] - 128; B = lab[..., 2] - 128; ch = np.hypot(A, B)
+    bglike = (L > 185) & (ch < 14) & (B < 3)      # 종이는 살짝 푸르다(흰 털·흰 옷은 따뜻한 흰색)
+    wall = ndi.binary_dilation(~bglike, iterations=4)          # 선의 작은 틈을 막음
+    lb, n = ndi.label(~wall)
+    edge = set(np.unique(np.concatenate([lb[0], lb[-1], lb[:, 0], lb[:, -1]]))) - {0}
+    bg = np.isin(lb, list(edge))
+    bg = ndi.binary_dilation(bg, iterations=4) & bglike        # 막느라 줄어든 만큼 되돌림
+    fg = ~bg
+    fg = ndi.binary_opening(fg, iterations=2)
+    return fg
+
+def paperlike(im):
+    lab = cv2.cvtColor(im, cv2.COLOR_BGR2LAB).astype(np.int16)
+    L = lab[..., 0]; A = lab[..., 1] - 128; B = lab[..., 2] - 128
+    return (L > 185) & (np.hypot(A, B) < 14) & (B < 3)
+
+def comps(im, x0, y0, x1, y1):
+    sub = im[y0:y1, x0:x1]; m = mask(sub); pl = paperlike(sub); lb, n = ndi.label(m); out = []
+    for i, sl in enumerate(ndi.find_objects(lb), 1):
+        ys, xs = sl; a = int((lb[sl] == i).sum()); h = ys.stop - ys.start
+        if a < 500 or (h < 46 and a < 3500): continue          # 글자(이름표)는 버림
+        if h < 52 and pl[sl][lb[sl] == i].mean() > 0.25: continue   # 글자 한 줄: 낮고, 글자 사이 종이가 많음
+        out.append(dict(m=(lb == i), x0=x0, y0=y0, cx=x0 + (xs.start + xs.stop) / 2, cy=y0 + (ys.start + ys.stop) / 2, a=a))
+    return out
+
+SLOTS = {   # 부위 자리(시트 좌표, 가운데)
+    'head': (531, 1362), 'torso': (485, 1678), 'scarf': (708, 1652), 'pelvis': (524, 1889), 'tail': (290, 1885),
+    'fua': (1140, 1268), 'fla': (1330, 1290), 'fhand': (1436, 1383), 'fleg': (1318, 1517),
+    'bua': (1140, 1864), 'bla': (1335, 1890), 'bhand': (1457, 1979), 'bleg': (1318, 2113),
+}
+SKIP = {'thighF': (1115, 1514), 'thighB': (1118, 2108), 'weapon': (704, 1932), 'extra': (330, 1545), 'tip': (370, 2070)}
+
+def rgba(im, c):
+    m = c['m']; ys, xs = np.nonzero(m)
+    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    sub = im[c['y0'] + y0:c['y0'] + y1, c['x0'] + x0:c['x0'] + x1]
+    al = (m[y0:y1, x0:x1] * 255).astype(np.uint8)
+    al = cv2.GaussianBlur(al, (3, 3), 0)           # 가장자리 부드럽게
+    out = np.dstack([sub, al]); out[al == 0] = 0
+    return out
+
+def cut(path):
+    im = cv2.imread(path)
+    cs = comps(im, 48, 1075, 1700, 2285)
+    allslots = {**SLOTS, **SKIP}; got = {}
+    for c in cs:
+        k = min(allslots, key=lambda s: (allslots[s][0] - c['cx']) ** 2 + (allslots[s][1] - c['cy']) ** 2)
+        d = ((allslots[k][0] - c['cx']) ** 2 + (allslots[k][1] - c['cy']) ** 2) ** 0.5
+        if d > 190: continue
+        if k not in got or got[k]['a'] < c['a']: got[k] = c
+    # 몸통과 골반이 (가방 끈 등으로) 붙어 한 덩어리면 시트의 골반 높이에서 가른다
+    if 'pelvis' not in got and 'torso' in got:
+        t = got['torso']; yy = np.arange(t['m'].shape[0])[:, None] + t['y0']
+        got['pelvis'] = dict(t, m=t['m'] & (yy >= 1800)); got['torso'] = dict(t, m=t['m'] & (yy < 1800))
+    parts = {k: rgba(im, got[k]) for k in SLOTS if k in got}
+    # 무기가 다리에 붙어 한 덩어리가 된 시트(예: 활) → 그 다리는 버리고 옆의 다른 다리 그림을 씀
+    for leg, alt in (('fleg', 'bleg'), ('bleg', 'fleg')):
+        a = parts.get(leg)
+        if (a is None or a.shape[1] > a.shape[0] * 0.8) and alt in parts: parts[leg] = parts[alt].copy()
+    # 손이 무기와 함께 다른 덩어리에 붙어 사라졌으면 뒷손(주먹)을 앞손으로
+    if 'fhand' not in parts and 'bhand' in parts: parts['fhand'] = parts['bhand'].copy()
+    # 아래팔이 손(무기)과 붙어 버렸으면 뒷팔 아래팔·뒷손을 빌려 씀
+    if 'fla' not in parts and 'bla' in parts: parts['fla'] = parts['bla'].copy(); parts['fhand'] = parts['bhand'].copy()
+    miss = [k for k in SLOTS if k not in parts]
+    # 완성 그림(카드·슬라이드에 씀): 판에서 가장 큰 덩어리들
+    ref = {}
+    for nm, box in (('run', (48, 350, 870, 945)), ('slide', (880, 350, 1705, 945))):
+        cc = [c for c in comps(im, *box) if c['a'] > 2500]
+        if cc:
+            big = max(c['a'] for c in cc); m = np.zeros_like(cc[0]['m'])
+            for c in cc:
+                if c['a'] > big * 0.04: m |= c['m']
+            ref[nm] = rgba(im, dict(m=m, x0=box[0], y0=box[1]))
+    return parts, ref, miss
+
+def ends(a):
+    """팔다리 그림의 두 끝(긴 축 방향 양 끝에서 두께의 절반만큼 안쪽) — (윗끝, 아랫끝)"""
+    ys, xs = np.nonzero(a[..., 3] > 128); P = np.stack([xs, ys], 1).astype(float)
+    mu = P.mean(0); u, s, vt = np.linalg.svd(P - mu, full_matrices=False); ax = vt[0]
+    t = (P - mu) @ ax; perp = (P - mu) @ vt[1]
+    half = np.percentile(np.abs(perp), 90) * 0.85
+    e1 = mu + ax * (t.min() + half); e2 = mu + ax * (t.max() - half)
+    return (e1, e2) if e1[1] < e2[1] else (e2, e1)
+
+def split_leg(a):
+    """다리 통째 → 허벅지·종아리. 무릎 = 키의 43% 줄. 무릎 둘레는 종아리 쪽에 둥글게 붙이고 허벅지는 조금 겹치게."""
+    h, w = a.shape[:2]; cut = int(h * 0.43)
+    row = np.nonzero(a[cut, :, 3] > 128)[0]; kx = (row.min() + row.max()) / 2 if len(row) else w / 2
+    r = (row.max() - row.min()) / 2 if len(row) else w * 0.15
+    yy, xx = np.mgrid[0:h, 0:w]; pad = (xx - kx) ** 2 + (yy - cut) ** 2 <= (r * 0.95) ** 2
+    th = a.copy(); th[..., 3] = np.where((yy < cut + int(h * 0.05)) & ~pad, th[..., 3], 0)
+    ca = a.copy(); ca[..., 3] = np.where((yy >= cut) | pad, ca[..., 3], 0)
+    top = np.nonzero(a[:, :, 3].max(1) > 128)[0][0]
+    trow = np.nonzero(a[top + int(h * 0.06), :, 3] > 128)[0]; hx = (trow.min() + trow.max()) / 2
+    hip = (hx, top + int(h * 0.08))
+    brow_y = int(h * 0.80); brow = np.nonzero(a[brow_y, :, 3] > 128)[0]
+    ank = ((brow.min() + brow.max()) / 2 if len(brow) else kx, brow_y)
+    return th, ca, hip, (kx, cut), ank
+
+def bbox_alpha(a):
+    ys, xs = np.nonzero(a[..., 3] > 0); return xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+
+def rowmid(a, y):
+    r = np.nonzero(a[int(y), :, 3] > 128)[0]; return (r.min() + r.max()) / 2 if len(r) else a.shape[1] / 2
+
+def rig_points(P):
+    """부위마다 관절(pivot)·끝(tip)·붙는 자리(at, 부모 그림 좌표) — 시트 좌표(배율 전)"""
+    R = {}
+    hd = P['head']; h, w = hd.shape[:2]
+    by = np.nonzero(hd[..., 3].max(1) > 128)[0][-1]
+    R['head'] = dict(pivot=(rowmid(hd, by - h * 0.03), by - h * 0.07))
+    to = P['torso']; h, w = to.shape[:2]
+    ty = np.nonzero(to[..., 3].max(1) > 128)[0][0]
+    neck = (rowmid(to, ty + h * 0.06), ty + h * 0.12)
+    R['torso'] = dict(pivot=(rowmid(to, h * 0.9), h * 0.9), neck=neck, shF=(w * 0.68, h * 0.3), shB=(w * 0.32, h * 0.33))
+    pe = P['pelvis']; h, w = pe.shape[:2]
+    R['pelvis'] = dict(pivot=(w * 0.5, h * 0.2), torso=(w * 0.5, h * 0.17), hipF=(w * 0.6, h * 0.58), hipB=(w * 0.38, h * 0.58), tail=(w * 0.12, h * 0.38))
+    if 'scarf' in P:
+        h, w = P['scarf'].shape[:2]; R['scarf'] = dict(pivot=(w * 0.62, h * 0.38))
+    if 'tail' in P:
+        t = P['tail']; h, w = t.shape[:2]; xs = np.nonzero(t[..., 3].max(0) > 128)[0]; rx = xs[-1]
+        col = np.nonzero(t[:, max(0, rx - int(w * 0.05)), 3] > 128)[0]
+        R['tail'] = dict(pivot=(rx - w * 0.07, (col.min() + col.max()) / 2 if len(col) else h / 2))
+    for s in 'fb':
+        u, l = ends(P[s + 'ua']), ends(P[s + 'la'])
+        R[s + 'ua'] = dict(pivot=tuple(u[0]), tip=tuple(u[1]))
+        R[s + 'la'] = dict(pivot=tuple(l[0]), tip=tuple(l[1]))
+        hd = P[s + 'hand']; h, w = hd.shape[:2]
+        # 손목: 주먹 덩어리의 왼쪽 위(시트 그림은 팔이 왼쪽 위에서 내려와 오른쪽 아래 손에 닿음)
+        al = hd[..., 3] > 128; ys, xs = np.nonzero(al)
+        if s == 'f':   # 무기 든 손: 아래쪽 40% 안에서 가장 왼쪽 → 주먹
+            sel = ys > ys.min() + (ys.max() - ys.min()) * 0.45
+            fx, fy = xs[sel], ys[sel]
+        else: fx, fy = xs, ys
+        lx = fx.min(); ly = fy[fx < lx + 8].mean()
+        R[s + 'hand'] = dict(pivot=(lx + w * 0.08 if s == 'b' else lx + 12, ly - 4), tip=(fx.mean(), fy.mean()))
+    return R
+
+def pack(items):
+    """items: [(이름, rgba)] → 쪽마다 줄 쌓기 → [(page_img)], {이름:[x,y,w,h,page]}"""
+    items = sorted(items, key=lambda t: -t[1].shape[0]); pages = []; pos = {}
+    cur = None; x = y = rowh = 0
+    def newpage():
+        nonlocal cur, x, y, rowh
+        cur = np.zeros((TARGET_PAGE, TARGET_PAGE, 4), np.uint8); pages.append(cur); x = y = rowh = 0
+    newpage()
+    for n, a in items:
+        h, w = a.shape[:2]
+        if x + w > TARGET_PAGE: x = 0; y += rowh + 2; rowh = 0
+        if y + h > TARGET_PAGE: newpage()
+        cur[y:y + h, x:x + w] = a; pos[n] = [x, y, w, h, len(pages) - 1]; x += w + 2; rowh = max(rowh, h)
+    # 마지막 쪽은 쓴 높이만큼만
+    last = pages[-1]; used = max(p[1] + p[3] for p in pos.values() if p[4] == len(pages) - 1)
+    pages[-1] = last[:used + 2]
+    return pages, pos
+
+def sc(a): return cv2.resize(a, (max(1, round(a.shape[1] * SC)), max(1, round(a.shape[0] * SC))), interpolation=cv2.INTER_AREA)
+
+if __name__ == '__main__':
+    files = sorted(glob.glob(os.path.join(ROOT, '_work/rig/*.png')))
+    items = []; meta = {}
+    for f in files:
+        no = os.path.basename(f)[:2]; id_ = 'm' + no
+        P, ref, miss = cut(f)
+        if miss: print(id_, '빠진 부위', miss)
+        th, ca, hip, knee, ank = split_leg(P['fleg']); P['fthigh'], P['fcalf'] = th, ca
+        bth, bca, bhip, bknee, bank = split_leg(P['bleg']); P['bthigh'], P['bcalf'] = bth, bca
+        R = rig_points(P)
+        R['fthigh'] = dict(pivot=hip, tip=knee); R['fcalf'] = dict(pivot=knee, tip=ank)
+        R['bthigh'] = dict(pivot=bhip, tip=bknee); R['bcalf'] = dict(pivot=bknee, tip=bank)
+        del P['fleg'], P['bleg']
+        m = {'pt': {}}
+        for k, a in P.items():
+            # 투명한 테두리 잘라내기(다리 조각) + 점 좌표도 같이 옮김
+            x0, y0, x1, y1 = bbox_alpha(a); a = a[y0:y1, x0:x1]
+            items.append((id_ + '.' + k, sc(a)))
+            m['pt'][k] = {nm: [round((v[0] - x0) * SC, 1), round((v[1] - y0) * SC, 1)] for nm, v in R.get(k, {}).items()}
+        for k, a in ref.items(): items.append((id_ + '.' + k, sc(a)))
+        meta[id_] = m
+        print(id_, 'ok', len(P))
+    pages, pos = pack(items)
+    os.makedirs(os.path.join(ROOT, 'assets/rig'), exist_ok=True)
+    names = []
+    for i, p in enumerate(pages):
+        n = f'assets/rig/rig{i + 1}.webp'; cv2.imwrite(os.path.join(ROOT, n), p, [cv2.IMWRITE_WEBP_QUALITY, 88]); names.append(n)
+    for id_, m in meta.items():
+        m['p'] = {k.split('.')[1]: v for k, v in pos.items() if k.split('.')[0] == id_}
+    with open(os.path.join(ROOT, 'js/rigs.js'), 'w') as fo:
+        fo.write('// tools/rig_cut.py 가 만든 파일 — 손으로 고치지 않기. 관절 친구 부위 좌표(p: [x,y,w,h,쪽])와 관절 자리(pt)\n')
+        fo.write('export const RIG_PAGES = ' + json.dumps(names) + ';\n')
+        fo.write('export const RIG_SIZES = ' + json.dumps([[p.shape[1], p.shape[0]] for p in pages]) + ';\n')
+        fo.write('export const RIGDATA = ' + json.dumps(meta, separators=(',', ':')) + ';\n')
+    print('쪽', len(pages), [p.shape for p in pages])

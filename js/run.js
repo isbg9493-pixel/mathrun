@@ -1,6 +1,6 @@
 // 달리기 한 판 — 캔버스 게임 + 문제 구간(슬로모션 · 정답 젤리)
 // 밖에서 쓰는 것: atlasReady, startRun(opts), pauseRun(bool), stopRun()
-import { drawRig, rigImage, poseRun, poseJump, poseSlide } from './rig.js';
+import { drawRig, drawRef, refRatio, hasRig, rigReady, poseRun, poseJump } from './rig.js';
 import { ATLAS, STEP, PAGES } from './atlas.js';
 import { THEMES } from './data.js';
 import { check, pretty } from './engine.js';
@@ -8,7 +8,7 @@ import { sfx } from './sfx.js';
 
 // 그림 장(여러 장): ATLAS[이름][4] = 장 번호
 const IMGS = PAGES.map((p) => { const i = new Image(); i.src = p; return i; });
-export const atlasReady = Promise.all(IMGS.map((i) => new Promise((res) => { if (i.complete) res(); else { i.onload = res; i.onerror = res; } })));
+export const atlasReady = Promise.all([rigReady, ...IMGS.map((i) => new Promise((res) => { if (i.complete) res(); else { i.onload = res; i.onerror = res; } }))]);
 const img = IMGS[0];
 
 const $ = (id) => document.getElementById(id);
@@ -555,13 +555,16 @@ function drawPlayer(p, t, fever) {
     rot = 0.07 + Math.sin(f * Math.PI * 2) * 0.025;
   }
   // 🦴 관절 캐릭터(rig.js)가 있는 친구: 부위를 돌려 그린다 — 몸 눌림·기울기는 관절이 대신하므로 끔
-  const rig = G.o.rig && rigImage(G.o.rig).naturalWidth ? G.o.rig : null;
+  const rig = G.o.rig && hasRig(G.o.rig) ? G.o.rig : null;
   if (rig) {
-    const pose = p.slide ? poseSlide(t * 2) : air ? poseJump(p.vy) : poseRun((G.cam / (STRIDE * 2)) % 1);
+    const H = hh * 1.08;
     ctx.save(); ctx.translate(x, y + 6);
     if (cos.back) spr(cos.back, -8, -hh * 0.22, 74, { alpha: 0.95 });
-    drawRig(ctx, rig, 0, 0, hh * 1.08, pose);
-    if (cos.hat) spr(cos.hat, 6, -hh * (p.slide ? 0.62 : 0.96), cos.hat === 'k20' ? 30 : 44, { rot: -0.1 });
+    if (p.slide) {   // 슬라이드: 시트의 '엎드려 미끄러지기' 완성 그림 + 살짝 흔들림
+      ctx.translate(0, Math.sin(t * 30) * 1.2);
+      drawRef(ctx, rig, 'slide', 10, 0, H * refRatio(rig, 'slide')) || drawRig(ctx, rig, 0, 0, H, poseRun(0.25, 0.2));
+    } else drawRig(ctx, rig, 0, 0, H, air ? poseJump(p.vy) : poseRun((G.cam / (STRIDE * 2)) % 1));
+    if (cos.hat) spr(cos.hat, 6, -hh * (p.slide ? 0.5 : 0.96), cos.hat === 'k20' ? 30 : 44, { rot: -0.1 });
     ctx.restore(); ctx.globalAlpha = 1;
   } else {
   ctx.save(); ctx.translate(x, y + dy); ctx.rotate(rot); ctx.scale(sxs, sy);

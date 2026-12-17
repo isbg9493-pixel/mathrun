@@ -22,22 +22,26 @@ export const starText = (s) => {
   return s <= 1 ? '기본 능력' : `최대 체력 +${f.hp} · 젤리 점수 +${f.jelly}% · 고유 능력 ×${f.skillMul.toFixed(1)} · 스킬 게이지 +${Math.round((f.gaugeMul - 1) * 100)}%${f.sp0 ? ' · 스킬 게이지 30%에서 출발' : ''}`;
 };
 
-// 계열: 달리는 친구의 계열 특성이 켜진다. 그 계열 친구를 많이 모을수록 특성이 세진다(도감 단계 1~3)
+// 🏝️ 몽몽섬 마을(몽몽 카드섬 세계관 확장) — 친구는 모두 어느 마을 사람. 달리는 친구의 마을 특성이 켜지고,
+// 그 마을 친구를 많이 모을수록 특성이 세진다(도감 단계 1~3). 뽑기도 마을마다 따로(그 마을 원정 티켓으로만)
 export const FAMS = {
-  beast:   { name: '수인', icon: '🐾', color: '#c97b2a', trait: '날쌘 발',     text: (t) => `자석 시간 +${[1, 2, 3][t - 1]}초` },
-  nature:  { name: '자연', icon: '🌿', color: '#2f9e44', trait: '자연의 숨결', text: (t) => `정답을 맞히면 체력 +${[3, 5, 8][t - 1]} 더` },
-  element: { name: '원소', icon: '✨', color: '#1c7ed6', trait: '원소 공명',   text: (t) => `피버 시간 +${[1, 1.5, 2.5][t - 1]}초` },
-  food:    { name: '음식', icon: '🍰', color: '#e64980', trait: '맛있는 냄새', text: (t) => `코인 +${[8, 12, 20][t - 1]}%` },
-  hero:    { name: '판타지 영웅', icon: '⚔️', color: '#7048e8', trait: '영웅의 각오', text: (t) => `방패 ${[1, 1, 2][t - 1]}개로 출발${t > 1 ? ' · 최대 체력 +' + [0, 10, 15][t - 1] : ''}` },
+  forest:  { name: '도토리 숲 마을',   short: '숲',   icon: '🌲', color: '#2f9e44', trait: '숲의 숨결',   text: (t) => `정답을 맞히면 체력 +${[3, 5, 8][t - 1]} 더` },
+  sea:     { name: '조개 바다 마을',   short: '바다', icon: '🌊', color: '#1c7ed6', trait: '파도 자석',   text: (t) => `자석 시간 +${[1, 2, 3][t - 1]}초` },
+  field:   { name: '해바라기 들판 마을', short: '들판', icon: '🌻', color: '#e8a10c', trait: '들판의 용기', text: (t) => `방패 ${[1, 1, 2][t - 1]}개로 출발${t > 1 ? ' · 최대 체력 +' + [0, 10, 15][t - 1] : ''}` },
+  kitchen: { name: '보글보글 부엌 마을', short: '부엌', icon: '🍳', color: '#e64980', trait: '맛있는 냄새', text: (t) => `코인 +${[8, 12, 20][t - 1]}%` },
+  moon:    { name: '달그림자 마을',     short: '달',   icon: '🌙', color: '#7048e8', trait: '달빛 질주',   text: (t) => `피버 시간 +${[1, 1.5, 2.5][t - 1]}초` },
 };
-// 도감 단계: 그 계열을 절반 넘게 모으면 2단계, 모두 모으면 3단계
+export const VILLAGES = Object.keys(FAMS);
+// 단원 → 마을: 학년 단원 목록의 차례대로 돌아가며(1단원 숲, 2단원 바다 …). 그 단원 원정을 통과하면 그 마을 티켓
+export const villageOf = (i) => VILLAGES[i % VILLAGES.length];
+// 도감 단계: 그 마을 친구를 절반 넘게 모으면 2단계, 모두 모으면 3단계
 export const famTier = (have, all) => (have >= all ? 3 : have * 2 >= all ? 2 : 1);
 export const FAM_FX = {
-  beast:   (t) => ({ magnet: [1, 2, 3][t - 1] }),
-  nature:  (t) => ({ heal: [3, 5, 8][t - 1] }),
-  element: (t) => ({ fever: [1, 1.5, 2.5][t - 1] }),
-  food:    (t) => ({ coin: [8, 12, 20][t - 1] }),
-  hero:    (t) => ({ shields: [1, 1, 2][t - 1], hp: [0, 10, 15][t - 1] }),
+  forest:  (t) => ({ heal: [3, 5, 8][t - 1] }),
+  sea:     (t) => ({ magnet: [1, 2, 3][t - 1] }),
+  field:   (t) => ({ shields: [1, 1, 2][t - 1], hp: [0, 10, 15][t - 1] }),
+  kitchen: (t) => ({ coin: [8, 12, 20][t - 1] }),
+  moon:    (t) => ({ fever: [1, 1.5, 2.5][t - 1] }),
 };
 
 // 스킬: [기본값, 레벨마다 더해지는 값]
@@ -71,55 +75,66 @@ export const JOBS = {
   giant:  { name: '거인',     skill: '거대화',      text: '5초 동안 커져서 쿵쿵! 무엇이든 밟고 지나가요',    kind: 'giant',   v: 5,  icon: 'u08' },
 };
 
-// 캐릭터 46명 (이름은 모두 새로 지은 것). rar = 처음 별, run = 달리기 컷(r01~r27), fam = 계열
-const C = (id, name, rar, skill, job, fam, run, rig) => ({ id, name, rar, skill, job, fam, run, rig });   // rig = 관절 캐릭터(rig.js)
+// 관절 친구 49명 (#01~#50, 이름은 모두 새로 지은 것). id = 'm' + 시트 번호 = 관절 그림 이름(js/rigs.js).
+// rar = 처음 별, fam = 마을, lock = 특별한 기록을 세워야 뽑기에 나오는 친구(UNLOCKS)
+const C = (id, name, rar, skill, job, fam, lock) => ({ id, name, rar, skill, job, fam, rig: id, lock });
 export const CHARS = [
-  // 🐾 수인
-  C('c37', '당근 토끼 깡총', 1, 'jump', 'archer', 'beast', 'r18'), C('c25', '고양이 검사 냥이', 1, 'score', 'knight', 'beast'),
-  C('c31', '여우 소녀 단풍', 1, 'coin', 'bard', 'beast'), C('c17', '늑대 전사 으르렁', 1, 'hp', 'giant', 'beast', 'r14', 'wolf'),
-  C('c36', '복면 고양이 살금', 2, 'coin', 'rogue', 'beast', 'r17'), C('c38', '곰 수호자 우람', 2, 'hp', 'knight', 'beast', 'r19'),
-  C('c39', '여우불 주술사 아롱', 3, 'fever', 'mage', 'beast', 'r20'), C('c35', '그림자 고양이 까망', 3, 'coin', 'mage', 'beast'),
-  // 🌿 자연
-  C('c41', '꽃의 요정 꽃잎', 1, 'magnet', 'fairy', 'nature', 'r22'), C('c03', '숲의 궁수 리프', 1, 'magnet', 'archer', 'nature', 'r03'),
-  C('c24', '버섯 주술사 송이', 1, 'hp', 'healer', 'nature', 'r16'), C('c07', '요정 공주 반짝', 2, 'heal', 'fairy', 'nature', 'r07'),
-  C('c30', '보랏빛 인어 라라', 2, 'magnet', 'fairy', 'nature'), C('c33', '하늘 요정 포르르', 2, 'jump', 'archer', 'nature'),
-  C('c40', '숲의 드루이드 새싹', 3, 'heal', 'healer', 'nature', 'r21'), C('c22', '바다 인어 물결', 3, 'magnet', 'fairy', 'nature', 'r15'),
-  // ✨ 원소
-  C('c43', '물방울 슬라임 몽글', 1, 'hp', 'giant', 'element', 'r24'), C('c09', '불꽃 정령 화르르', 3, 'score', 'spirit', 'element', 'r10'),
-  C('c11', '바위 골렘 쿵', 3, 'hp', 'giant', 'element', 'r12'), C('c15', '불새 정령 이글', 3, 'fever', 'spirit', 'element'),
-  C('c10', '얼음 마녀 눈꽃', 4, 'heal', 'spirit', 'element', 'r11'), C('c42', '번개 정령 찌릿', 4, 'score', 'spirit', 'element', 'r23'),
-  // 🍰 음식
-  C('c45', '초코칩 마법사 바삭', 2, 'score', 'mage', 'food', 'r26'), C('c46', '커피 바리스타 라떼', 2, 'coin', 'bard', 'food', 'r27'),
-  C('c44', '딸기 케이크 기사 말랑', 3, 'shield', 'knight', 'food', 'r25'),
-  // ⚔️ 판타지 영웅
-  C('c29', '방패 소년 루카', 1, 'shield', 'knight', 'hero'), C('c32', '분홍 마법소녀 미미', 1, 'heal', 'mage', 'hero'),
-  C('c06', '꼬마 닌자 슉', 1, 'jump', 'rogue', 'hero'), C('c08', '떠돌이 악사 도레', 1, 'coin', 'bard', 'hero', 'r08'),
-  C('c27', '뿔난 창잡이 우직', 1, 'shield', 'giant', 'hero'), C('c34', '방랑 검객 바람', 1, 'score', 'knight', 'hero'),
-  C('c04', '연금술 마녀 보라', 2, 'magnet', 'mage', 'hero', 'r04'), C('c05', '황금 성기사 단단', 2, 'shield', 'knight', 'hero', 'r05'),
-  C('c12', '빛의 사제 온유', 2, 'heal', 'healer', 'hero', 'r13'), C('c14', '그림자 닌자 밤', 2, 'jump', 'rogue', 'hero', 'r06'),
-  C('c18', '별 마법사 미르', 2, 'fever', 'mage', 'hero'), C('c20', '강철 기사 철컥', 2, 'hp', 'knight', 'hero'),
-  C('c21', '태엽 로봇 똑딱', 2, 'coin', 'giant', 'hero'), C('c26', '은발 현자 서리', 2, 'score', 'mage', 'hero'),
-  C('c28', '바람 발키리 휘', 2, 'fever', 'knight', 'hero'),
-  C('c02', '별빛 마법사 루미', 3, 'fever', 'mage', 'hero', 'r02'), C('c13', '달밤의 백작', 3, 'revive', 'rogue', 'hero', 'r09'),
-  C('c23', '황금 발키리 해나', 3, 'shield', 'knight', 'hero'),
-  C('c01', '붉은 용기사 불꽃', 4, 'score', 'knight', 'hero', 'r01'), C('c16', '불사조 피닉스', 4, 'revive', 'fairy', 'hero'),
-  C('c19', '별빛 천사 은하', 4, 'fever', 'healer', 'hero'),
+  // 🌲 도토리 숲 마을
+  C('m01', '늑대 전사 으르렁', 1, 'hp', 'knight', 'forest'), C('m03', '토끼 정찰병 깡총', 1, 'jump', 'archer', 'forest'),
+  C('m10', '다람쥐 정찰병 도토', 1, 'magnet', 'archer', 'forest'), C('m20', '오소리 광부 탕탕', 1, 'coin', 'giant', 'forest'),
+  C('m34', '두더지 발굴가 파파', 1, 'coin', 'giant', 'forest'), C('m04', '곰 수호자 우람', 2, 'shield', 'giant', 'forest'),
+  C('m08', '너구리 도적 살금', 2, 'coin', 'rogue', 'forest'), C('m16', '고슴도치 전사 뾰족', 2, 'hp', 'knight', 'forest'),
+  C('m28', '레드판다 연금술사 퐁', 2, 'heal', 'healer', 'forest'), C('m05', '여우 주술사 아롱', 3, 'fever', 'mage', 'forest'),
+  C('m18', '멧돼지 기사 돌진', 3, 'shield', 'knight', 'forest'), C('m30', '스라소니 사냥꾼 휙', 3, 'score', 'archer', 'forest'),
+  // 🌊 조개 바다 마을
+  C('m11', '펭귄 전사 뒤뚱', 1, 'shield', 'knight', 'sea'), C('m22', '개구리 도적 폴짝', 1, 'jump', 'rogue', 'sea'),
+  C('m31', '오리너구리 선원 꽥', 1, 'magnet', 'bard', 'sea'), C('m35', '바다표범 러너 몽실', 1, 'hp', 'fairy', 'sea'),
+  C('m13', '수달 해적 출렁', 2, 'coin', 'rogue', 'sea'), C('m24', '거북 방패병 단단', 2, 'shield', 'giant', 'sea'),
+  C('m27', '게 검사 집게', 2, 'score', 'knight', 'sea'), C('m40', '수달 마법사 물보라', 3, 'magnet', 'mage', 'sea'),
+  C('m26', '상어 해적 으쓱', 4, 'score', 'knight', 'sea', 'sea7'),
+  // 🌻 해바라기 들판 마을
+  C('m14', '양 사제 몽글', 1, 'heal', 'healer', 'field'), C('m15', '코알라 권투가 꾹꾹', 1, 'hp', 'giant', 'field'),
+  C('m17', '원숭이 장난꾼 끼끼', 2, 'jump', 'rogue', 'field'), C('m25', '카멜레온 첩보원 쓱', 2, 'coin', 'rogue', 'field'),
+  C('m29', '숫양 검투사 뿔뿔', 2, 'hp', 'knight', 'field'), C('m32', '얼룩말 창병 줄무늬', 2, 'score', 'archer', 'field'),
+  C('m33', '캥거루 투사 통통', 2, 'jump', 'giant', 'field'), C('m07', '호랑이 무승 어흥', 3, 'fever', 'knight', 'field'),
+  C('m39', '하마 전사 쿵쾅', 3, 'hp', 'giant', 'field'), C('m12', '치타 러너 쌩쌩', 3, 'magnet', 'fairy', 'field', 'runs30'),
+  C('m06', '사자 무투가 으랏차', 4, 'hp', 'knight', 'field', 'pass10'), C('m19', '코끼리 성기사 뿌우', 4, 'shield', 'knight', 'field', 'star5'),
+  // 🍳 보글보글 부엌 마을
+  C('m41', '딸기 케이크 러너 말랑', 1, 'heal', 'fairy', 'kitchen'), C('m46', '도넛 러너 동글', 1, 'coin', 'bard', 'kitchen'),
+  C('m47', '타코 약탈자 바삭', 1, 'magnet', 'archer', 'kitchen'), C('m42', '햄버거 격투가 두툼', 2, 'hp', 'giant', 'kitchen'),
+  C('m43', '피자 닌자 쭈욱', 2, 'coin', 'rogue', 'kitchen'), C('m45', '라면 창병 후루룩', 2, 'fever', 'archer', 'kitchen'),
+  C('m50', '딤섬 도적 찜찜', 2, 'jump', 'rogue', 'kitchen'), C('m44', '초밥 암살자 와사비', 3, 'score', 'rogue', 'kitchen'),
+  C('m49', '카레 기사 보글', 3, 'heal', 'knight', 'kitchen'), C('m48', '아이스크림 성기사 사르르', 4, 'shield', 'knight', 'kitchen', 'kitchen9'),
+  // 🌙 달그림자 마을
+  C('m23', '생쥐 도적 찍찍', 1, 'coin', 'rogue', 'moon'), C('m21', '박쥐 암살자 파닥', 2, 'fever', 'fairy', 'moon'),
+  C('m38', '붉은여우 정찰병 단풍', 2, 'magnet', 'archer', 'moon'), C('m36', '까마귀 강령술사 까악', 3, 'revive', 'spirit', 'moon'),
+  C('m02', '고양이 닌자 까망', 3, 'jump', 'rogue', 'moon', 'streak7'), C('m37', '불사조 전사 화르르', 4, 'revive', 'spirit', 'moon', 'dex25'),
 ];
 export const CHAR = Object.fromEntries(CHARS.map((c) => [c.id, c]));
-// 그림 이름: 달리기 컷이 있으면 첫 컷이 얼굴
-export const face = (id) => (CHAR[id] && CHAR[id].run ? CHAR[id].run + 'f1' : id);
-export const STARTERS = ['c17', 'c37', 'c41', 'c43'];   // c17 늑대 = 관절 캐릭터 시험(2026-12-17)
+// 카드에 쓰는 그림 이름(관절 친구는 시트의 달리기 완성 그림)
+export const face = (id) => id;
+export const STARTERS = ['m01', 'm03', 'm11', 'm46'];
+// 🔒 특별한 친구: 기록·도감을 이뤄야 그 마을 뽑기에 나온다. now(S, 도우미) → 지금 값
+export const UNLOCKS = {
+  dex25:    { need: 25, text: '친구를 25명 모으면',              now: (S) => Object.keys(S.chars).length },
+  pass10:   { need: 10, text: '서로 다른 단원 10개를 통과하면',   now: (S) => Object.values(S.stages).filter((s) => s.pass).length },
+  star5:    { need: 5,  text: '별 3개(★★★) 단원을 5개 만들면',   now: (S) => Object.values(S.stages).filter((s) => s.stars >= 3).length },
+  kitchen9: { need: 9,  text: '부엌 마을 친구를 9명 모으면',      now: (S, have) => have('kitchen') },
+  sea7:     { need: 7,  text: '바다 마을 친구를 7명 모으면',      now: (S, have) => have('sea') },
+  streak7:  { need: 7,  text: '7일 연속 출석하면',                now: (S) => Math.max(S.att.streak || 0, S.stats.streak || 0) },
+  runs30:   { need: 30, text: '30번 달리면',                      now: (S) => S.stats.runs || 0 },
+};
 export const MAX_LV = 10;
 export const lvCost = (lv) => ({ coins: 150 * lv, shards: lv });          // lv → lv+1
 export const DUP_SHARDS = { 1: 2, 2: 3, 3: 5, 4: 8 };
+// 예전(컷 그림) 친구 → 보석으로 돌려받기
+export const OLD_REFUND = (rar, lv) => rar * 5 + (lv - 1) * 2;
 export const famCount = (fam) => CHARS.filter((c) => c.fam === fam).length;
 
-// 뽑기
-export const GACHA = {
-  coin: { name: '젤리 캡슐', cost: 300, cur: 'coins', rate: { 1: 62, 2: 28, 3: 8.5, 4: 1.5 }, icon: 'j46' },
-  gem:  { name: '무지개 캡슐', cost: 10, cur: 'gems', rate: { 2: 62, 3: 30, 4: 8 }, icon: 'j43' },
-};
-export const PITY = 30;     // 이만큼 뽑는 동안 영웅 이상이 없으면 다음은 영웅 이상
+// 뽑기 — 마을 캡슐은 그 마을 '원정 티켓'으로만 뽑는다(코인·보석으로는 못 뽑음: 문제를 풀어야 친구가 온다)
+export const GACHA_RATE = { 1: 58, 2: 30, 3: 10, 4: 2 };
+export const PITY = 20;     // 이만큼 뽑는 동안 ★3 이상이 없으면 다음은 ★3 이상(그 마을에 있으면)
+export const TIX_PASS = 1, TIX_FIRST = 2, TIX_DAY_UNIT = 2;   // 통과마다 1장, 처음 통과한 단원은 2장 더, 한 단원에서 하루 2번까지
 
 // 공통 강화 (레벨 0~10)
 export const UPS = [
@@ -159,7 +174,7 @@ export const MISSIONS = [
   { id: 'ok',    name: '한 번에 정답 10개',   need: 10,  key: 'ok',    reward: { coins: 150 } },
   { id: 'jelly', name: '젤리 300개 먹기',     need: 300, key: 'jelly', reward: { coins: 100 } },
   { id: 'fever', name: '피버 타임 2번',       need: 2,   key: 'fever', reward: { coins: 100 } },
-  { id: 'pass',  name: '단원 드릴 통과 1번',  need: 1,   key: 'pass',  reward: { gems: 3 } },
+  { id: 'pass',  name: '원정(단원) 통과 1번',  need: 1,   key: 'pass',  reward: { gems: 3 } },
 ];
 export const ATTEND = [{ coins: 100 }, { coins: 150 }, { gems: 2 }, { coins: 200 }, { coins: 250 }, { gems: 3 }, { gems: 10 }];
 

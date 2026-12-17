@@ -1,7 +1,8 @@
 // 화면 흐름: boot → (login) → lobby ⇄ page(단원·뽑기·캐릭터·강화·옷장·미션·랭킹) → run → result → lobby
 import { ATLAS, PAGES as IMG_PAGES, SIZES, STEP } from './atlas.js';
-import { CHARS, CHAR, JOBS, FAMS, FAM_FX, famTier, famCount, MAX_STAR, starCost, starFx, starText, face, RAR, SKILLS, skillVal, STARTERS, MAX_LV, lvCost, GACHA, UPS, upCost, MAX_UP, COSTUMES, COS, SLOTS, THEMES, PASS_OK, CONTINUE_COST } from './data.js';
-import { S, load, save, give, pay, attend, addChar, starOf, starUp, rollGacha, missionState, missionDot, rollDay } from './store.js';
+import { CHARS, CHAR, JOBS, FAMS, FAM_FX, famTier, famCount, MAX_STAR, starCost, starFx, starText, face, RAR, SKILLS, skillVal, STARTERS, MAX_LV, lvCost, VILLAGES, villageOf, UNLOCKS, GACHA_RATE, TIX_PASS, TIX_FIRST, TIX_DAY_UNIT, UPS, upCost, MAX_UP, COSTUMES, COS, SLOTS, THEMES, PASS_OK, CONTINUE_COST } from './data.js';
+import { S, load, save, give, pay, attend, addChar, starOf, starUp, rollGacha, missionState, missionDot, rollDay, unlocked, villageHave, earnTix, tixAll } from './store.js';
+import { RIGDATA, RIG_PAGES, RIG_SIZES, drawRig, poseRun } from './rig.js';
 import { loadEngine, units, drill, pretty } from './engine.js';
 import { HUB, connect, login, hasPin, logout, balance, earnPass } from './hub.js';
 import { atlasReady, startRun, stopRun, pauseRun, bindControls } from './run.js';
@@ -14,15 +15,17 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 // ───────── 그림 조각(DOM) ─────────
 function sprStyle(name, h, maxW) {
-  const a = ATLAS[name]; if (!a) return '';
+  // 관절 친구 이름(m01…)이면 시트의 달리기 완성 그림, 아니면 아틀라스 조각
+  const R = RIGDATA[name], a = R ? R.p.run : ATLAS[name]; if (!a) return '';
   let s = h / a[3]; if (maxW && a[2] * s > maxW) s = maxW / a[2];
-  const pg = SIZES[a[4] || 0];
-  return `width:${a[2] * s}px;height:${a[3] * s}px;background-image:url(${IMG_PAGES[a[4] || 0]});background-size:${pg[0] * s}px ${pg[1] * s}px;background-position:${-a[0] * s}px ${-a[1] * s}px`;
+  const pg = (R ? RIG_SIZES : SIZES)[a[4] || 0], src = (R ? RIG_PAGES : IMG_PAGES)[a[4] || 0];
+  return `width:${a[2] * s}px;height:${a[3] * s}px;background-image:url(${src});background-size:${pg[0] * s}px ${pg[1] * s}px;background-position:${-a[0] * s}px ${-a[1] * s}px`;
 }
 const sp = (name, h, maxW, cls = '') => `<i class="spr ${cls}" style="${sprStyle(name, h, maxW)}"></i>`;
 // 별 줄(★ 채운 것 / 빈 것) · 계열 딱지
 const starRow = (n, all = 0) => `<span class="srow">${'★'.repeat(n)}${all ? `<i>${'★'.repeat(Math.max(0, all - n))}</i>` : ''}</span>`;
 const famTag = (f) => `<span class="tag fam" style="background:${FAMS[f].color}">${FAMS[f].icon} ${FAMS[f].name}</span>`;
+const tixIco = (v) => `<span class="tix" style="--fc:${FAMS[v].color}">🎫</span>`;
 const famHave = (f) => CHARS.filter((c) => c.fam === f && S.chars[c.id]).length;
 const famLv = (f) => famTier(famHave(f), famCount(f));
 // 화폐 그림(글자 사이에 넣는 작은 아이콘)
@@ -33,16 +36,18 @@ function paint(root = document) {
 // 의상을 입힌 캐릭터
 function heroHTML(ch, on, h) {
   const k = h / 104;
-  return `<div class="heroBox" data-h="${h}"${CHAR[ch] && CHAR[ch].run ? ` data-run="${CHAR[ch].run}"` : ''} style="height:${h}px;width:${h}px">
+  const rig = RIGDATA[ch];
+  return `<div class="heroBox${rig ? ' rig' : ''}" data-h="${h}"${rig ? ` data-rig="${ch}"` : ''} style="height:${h}px;width:${h}px">
     ${on.aura ? `<span class="hx aura">${sp(on.aura, (on.aura === 'k32' ? 70 : 34) * k)}</span>` : ''}
     ${on.pet ? `<span class="hx pet">${sp(on.pet, 52 * k)}</span>` : ''}
     ${on.back ? `<span class="hx back" style="top:${h * 0.2}px">${sp(on.back, 74 * k)}</span>` : ''}
-    <span class="hx body">${sp(face(ch), h)}</span>
+    <span class="hx body">${rig ? `<canvas width="${Math.round(h * 1.6 * DPR)}" height="${Math.round(h * 1.15 * DPR)}" style="width:${h * 1.6}px;height:${h * 1.15}px"></canvas>` : sp(face(ch), h)}</span>
     ${on.hat ? `<span class="hx hat" style="top:${-h * 0.14}px">${sp(on.hat, (on.hat === 'k20' ? 30 : 44) * k)}</span>` : ''}
   </div>`;
 }
 
 // 화면에 보이는 캐릭터는 제자리에서 달린다(달리기 8컷을 넘김)
+const DPR = Math.min(2, window.devicePixelRatio || 1);
 const STEP_MS = 240, REDUCE = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 function idle(now) {
   requestAnimationFrame(idle);
@@ -50,6 +55,12 @@ function idle(now) {
   const ph = now / STEP_MS, si = Math.floor(ph), f = ph - si, up = Math.sin(f * Math.PI), c = Math.max(0, 1 - f / 0.18);
   document.querySelectorAll('.scr.on .heroBox, #modal:not([hidden]) .heroBox').forEach((box) => {
     const h = +box.dataset.h || 100, run = box.dataset.run;
+    if (box.dataset.rig) {      // 관절 친구: 부위를 돌려 제자리 달리기(몸 튀기기는 관절이 함)
+      const cv = box.querySelector('canvas'); if (!cv) return;
+      const ctx = cv.getContext('2d'); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+      drawRig(ctx, box.dataset.rig, h * 0.8, h * 1.1, h * 0.98, poseRun(REDUCE ? 0.25 : (now / 520) % 1, REDUCE ? 0.3 : 0.8));
+      return;
+    }
     if (run && STEP[run]) {
       const name = run + 'f' + STEP[run][si % 2], i = box.querySelector('.hx.body > i');
       if (i && box.dataset.cur !== name) { box.dataset.cur = name; i.style.cssText = sprStyle(name, h); }
@@ -70,10 +81,10 @@ function top() {
   for (const id of ['coins', 'coins2']) $(id).textContent = S.coins.toLocaleString();
   for (const id of ['gems', 'gems2']) $(id).textContent = S.gems.toLocaleString();
   const b = balance(); $('mklChip').hidden = b == null; if (b != null) $('mkl').textContent = b;
-  $('dotMission').hidden = !missionDot(); $('dotGacha').hidden = S.day.free;
+  $('dotMission').hidden = !missionDot(); $('dotGacha').hidden = !tixAll();
   $('snd').innerHTML = S.sound ? '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
 }
-const curChar = () => CHAR[S.cur] || CHAR[Object.keys(S.chars)[0]];
+const curChar = () => CHAR[S.cur] || CHAR[Object.keys(S.chars).find((id) => CHAR[id])];
 
 // ───────── 시작 ─────────
 async function boot() {
@@ -122,12 +133,13 @@ function enterGame() {
   if (!S.grade) S.grade = 'e' + (HUB.grade || 5);
   if (HUB.hub) HUB.hub.onChange(top);
   bindControls();
-  if (!Object.keys(S.chars).length) return starter();
+  if (!curChar()) return starter();
   lobby(true);
 }
 function starter() {
   show('lobby'); lobbyDraw();
-  const m = modal(`<h2 class="ribbon">함께 달릴 첫 친구를 골라요</h2><div class="cards3">${STARTERS.map((id) => {
+  const old = S.migrated ? `<p class="hint">🏝️ 몽몽섬 마을 친구들이 새로 왔어요! 예전 친구들은 ${ICO_G} ${S.migrated}개로 바꿔 두었어요.</p>` : '';
+  const m = modal(`<h2 class="ribbon">함께 달릴 첫 친구를 골라요</h2>${old}<div class="cards3">${STARTERS.map((id) => {
     const c = CHAR[id];
     return `<button class="card r1" data-id="${id}">${sp(face(id), 110)}<b>${c.name}</b><small>${famTag(c.fam)} <span class="tag job">${JOBS[c.job].name}</span><br>${JOBS[c.job].skill} — ${JOBS[c.job].text}</small></button>`;
   }).join('')}</div>`);
@@ -186,28 +198,38 @@ async function pgStage(body) {
   let html = prac0() ? `<p class="prac">🧪 ${PRACTICE_MSG()}</p>` : '', term = 0;
   list.forEach((u, i) => {
     if (u.term !== term) { term = u.term; html += `<h3>${esc(u.termName)}</h3>`; }
-    const st = S.stages[u.id] || {}, th = THEMES[i % THEMES.length];
-    html += `<button class="stageCard" data-u='${esc(JSON.stringify({ id: u.id, title: u.title, th: i % THEMES.length }))}'>
-      ${sp(th.bg, 62, 92, 'thumb')}<span class="t"><b>${esc(u.title)}</b>
+    const st = S.stages[u.id] || {}, th = THEMES[i % THEMES.length], vil = villageOf(i), F = FAMS[vil];
+    html += `<button class="stageCard" data-u='${esc(JSON.stringify({ id: u.id, title: u.title, th: i % THEMES.length, vil }))}'>
+      ${sp(th.bg, 62, 92, 'thumb')}<span class="t"><small class="vil" style="--fc:${F.color}">${F.icon} ${F.short} 원정 · 통과하면 ${tixIco(vil)}</small><b>${esc(u.title)}</b>
       <span class="stars">${[1, 2, 3].map((n) => `<i class="${(st.stars || 0) >= n ? 'on' : ''}">★</i>`).join('')}<small>${st.best ? '최고 ' + st.best.toLocaleString() : th.name}</small></span></span>${st.pass ? '<em class="pass">통과</em>' : ''}${practiceOf(u.id) ? '<em class="pass prac-tag">연습</em>' : ''}</button>`;
   });
   $('stList').innerHTML = html || '<p>이 학년은 아직 달릴 단원이 없어요.</p>';
 }
 
-// 뽑기
+// 뽑기 — 마을 캡슐. 그 마을 원정(단원)을 통과해서 받은 티켓으로만 뽑는다
+let gVil = 'forest';
 function pgGacha(body) {
-  const have = Object.keys(S.chars).length;
-  body.innerHTML = `<p class="hint">모은 친구 <b>${have}</b> / ${CHARS.length} · 이미 있는 친구가 나오면 <b>조각</b>이 되어 레벨을 올릴 수 있어요.</p><div class="cards3">${Object.entries(GACHA).map(([k, g]) => `
-    <div class="card gach ${k}">${sp(g.icon, 90)}<b>${g.name}</b>
-      <small>${Object.entries(g.rate).map(([r, v]) => `<span style="color:${RAR[r].color}">${RAR[r].name} ${v}%</span>`).join(' · ')}</small>
-      <div class="row">${k === 'coin' && !S.day.free ? `<button class="btn gold" data-k="${k}" data-n="0">오늘의 무료!</button>` : `<button class="btn gold" data-k="${k}" data-n="1">1번 · ${g.cur === 'coins' ? ICO_C : ICO_G}${g.cost}</button>`}
-      <button class="btn" data-k="${k}" data-n="10">10번 · ${g.cur === 'coins' ? ICO_C : ICO_G}${g.cost * 10}</button></div></div>`).join('')}</div>`;
+  const F = FAMS[gVil], n = S.tix[gVil] || 0, pool = CHARS.filter((c) => c.fam === gVil);
+  const open = pool.filter((c) => unlocked(c)), locked = pool.filter((c) => !unlocked(c)); save();
+  const rates = Object.entries(GACHA_RATE).filter(([r]) => open.some((c) => c.rar === +r));
+  const tot = rates.reduce((a, [, v]) => a + v, 0);
+  body.innerHTML = `<div class="tabs fams">${VILLAGES.map((v) => `<button class="${gVil === v ? 'on' : ''}" data-v="${v}">${FAMS[v].icon} ${FAMS[v].short} <b class="tixN">🎫${S.tix[v] || 0}</b></button>`).join('')}</div>
+    <div class="vilBox" style="--fc:${F.color}"><div class="vilHead"><b>${F.icon} ${F.name}</b><small>친구 ${villageHave(gVil)} / ${pool.length} · 마을 특성 ${F.trait}</small></div>
+      <div class="vilRow">${pool.map((c) => `<span class="${S.chars[c.id] ? 'have' : unlocked(c) ? '' : 'lockd'}" title="${c.name}">${sp(face(c.id), 54, 54)}${unlocked(c) ? '' : '<i>🔒</i>'}</span>`).join('')}</div>
+      <p class="tixLine">${tixIco(gVil)} <b>${F.short} 원정 티켓 ${n}장</b> — ${F.short} 원정(단원 목록의 ${F.icon} 단원)을 통과하면 받아요. 처음 통과한 단원은 ${TIX_PASS + TIX_FIRST}장!</p>
+      <small class="rates">${rates.map(([r, v]) => `<span style="color:${RAR[r].color}">${RAR[r].name} ${Math.round(v / tot * 1000) / 10}%</span>`).join(' · ')}</small>
+      <div class="row"><button class="btn gold" data-n="1" ${n ? '' : 'disabled'}>1번 뽑기 · 🎫1</button>${n >= 5 ? '<button class="btn" data-n="5">5번 · 🎫5</button>' : ''}</div>
+      ${n ? '' : `<p class="hint">티켓이 없어요. <button class="btn small" data-go="stage">원정 떠나기</button></p>`}
+    </div>
+    ${locked.length ? `<h3>🔒 특별한 친구</h3><div class="list">${locked.map((c) => { const u = UNLOCKS[c.lock], now = Math.min(u.now(S, villageHave), u.need); return `<div class="rowCard lockCard">${sp(face(c.id), 54, 60, 'sil')}<span class="t"><b>${RAR[c.rar].name} ???</b><small>${u.text} 이 마을 뽑기에 나와요</small><span class="prog"><i style="width:${now / u.need * 100}%"></i></span><small>${now} / ${u.need}</small></span></div>`; }).join('')}</div>` : ''}`;
   body.onclick = (e) => {
-    const b = e.target.closest('[data-k]'); if (!b) return;
-    const g = GACHA[b.dataset.k], n = +b.dataset.n;
-    if (n === 0) S.day.free = true;
-    else if (!pay(g.cur, g.cost * n)) { sfx.hmm(); return toast(g.cur === 'coins' ? '코인이 모자라요. 달려서 모아 봐요!' : '보석이 모자라요. 별과 미션으로 모아 봐요!'); }
-    const got = []; for (let i = 0; i < Math.max(1, n); i++) got.push(rollGacha(b.dataset.k));
+    const v = e.target.closest('[data-v]'); if (v) { gVil = v.dataset.v; sfx.tap(); return repaint(); }
+    if (e.target.closest('[data-go]')) { sfx.tap(); return page('stage'); }
+    const b = e.target.closest('[data-n]'); if (!b) return;
+    const k = +b.dataset.n;
+    if ((S.tix[gVil] || 0) < k) { sfx.hmm(); return toast('티켓이 모자라요. 원정을 통과하면 받아요!'); }
+    S.tix[gVil] -= k;
+    const got = []; for (let i = 0; i < k; i++) got.push(rollGacha(gVil));
     save(); reveal(got);
   };
 }
@@ -228,13 +250,13 @@ function reveal(got) {
 let famPick = 'all';
 function pgChars(body) {
   const list = CHARS.filter((c) => famPick === 'all' || c.fam === famPick);
-  const tabs = `<div class="tabs fams"><button class="${famPick === 'all' ? 'on' : ''}" data-f="all">전체</button>${Object.entries(FAMS).map(([k, f]) => `<button class="${famPick === k ? 'on' : ''}" data-f="${k}">${f.icon} ${f.name}</button>`).join('')}</div>`;
+  const tabs = `<div class="tabs fams"><button class="${famPick === 'all' ? 'on' : ''}" data-f="all">전체</button>${Object.entries(FAMS).map(([k, f]) => `<button class="${famPick === k ? 'on' : ''}" data-f="${k}">${f.icon} ${f.short}</button>`).join('')}</div>`;
   const dex = famPick === 'all'
     ? `<div class="dex">${Object.entries(FAMS).map(([k, f]) => `<span style="--fc:${f.color}"><b>${f.icon} ${f.name}</b>${famHave(k)}/${famCount(k)} · 특성 ${'Ⅰ Ⅱ Ⅲ'.split(' ')[famLv(k) - 1]}단계</span>`).join('')}</div>`
-    : (() => { const f = FAMS[famPick], t = famLv(famPick); return `<div class="dex one" style="--fc:${f.color}"><b>${f.icon} ${f.name} 계열 특성 · ${f.trait} ${'Ⅰ Ⅱ Ⅲ'.split(' ')[t - 1]}단계</b><span>이 계열 친구로 달리면: ${f.text(t)}</span><small>모은 친구 ${famHave(famPick)}/${famCount(famPick)} — 절반 넘게 모으면 Ⅱ단계, 모두 모으면 Ⅲ단계</small></div>`; })();
+    : (() => { const f = FAMS[famPick], t = famLv(famPick); return `<div class="dex one" style="--fc:${f.color}"><b>${f.icon} ${f.name} 특성 · ${f.trait} ${'Ⅰ Ⅱ Ⅲ'.split(' ')[t - 1]}단계</b><span>이 마을 친구로 달리면: ${f.text(t)}</span><small>모은 친구 ${famHave(famPick)}/${famCount(famPick)} — 절반 넘게 모으면 Ⅱ단계, 모두 모으면 Ⅲ단계 · 이 마을 친구는 ${f.short} 원정 티켓으로 만나요</small></div>`; })();
   body.innerHTML = tabs + dex + `<div class="grid chars">${list.map((c) => {
     const o = S.chars[c.id], st = o ? starOf(c.id) : c.rar;
-    return `<button class="card r${Math.min(st, 6)} ${o ? '' : 'lock'} ${S.cur === c.id ? 'cur' : ''}" data-id="${c.id}">${starRow(st)}${sp(face(c.id), 74, 100)}<b>${o ? c.name : '???'}</b><small>${FAMS[c.fam].icon} ${JOBS[c.job].name}${o ? ' · Lv.' + o.lv : ''}</small></button>`;
+    return `<button class="card r${Math.min(st, 6)} ${o ? '' : 'lock'} ${S.cur === c.id ? 'cur' : ''}" data-id="${c.id}">${starRow(st)}${sp(face(c.id), 74, 100)}<b>${o ? c.name : unlocked(c) ? '???' : '🔒 ???'}</b><small>${FAMS[c.fam].icon} ${JOBS[c.job].name}${o ? ' · Lv.' + o.lv : ''}</small></button>`;
   }).join('')}</div>`;
   body.onclick = (e) => {
     const f = e.target.closest('[data-f]'); if (f) { famPick = f.dataset.f; sfx.tap(); return repaint(); }
@@ -245,7 +267,8 @@ function charInfo(id) {
   const c = CHAR[id], o = S.chars[id], sk = SKILLS[c.skill], F = FAMS[c.fam];
   if (!o) {
     modal(`<h2 class="ribbon" style="--rb:${RAR[c.rar].color}">처음 ${RAR[c.rar].name} 친구</h2><div class="lockBig">${sp(face(id), 150, 200)}</div>
-      <p>${famTag(c.fam)} <span class="tag job">${JOBS[c.job].name}</span> ${JOBS[c.job].skill}</p><p>뽑기에서 만날 수 있어요.</p><button class="btn gold" id="mOk">확인</button>`);
+      <p>${famTag(c.fam)} <span class="tag job">${JOBS[c.job].name}</span> ${JOBS[c.job].skill}</p>
+      <p>${unlocked(c) ? `${FAMS[c.fam].short} 원정 티켓으로 ${FAMS[c.fam].name} 뽑기에서 만날 수 있어요.` : `🔒 ${UNLOCKS[c.lock].text} ${FAMS[c.fam].name} 뽑기에 나와요. (지금 ${Math.min(UNLOCKS[c.lock].now(S, villageHave), UNLOCKS[c.lock].need)} / ${UNLOCKS[c.lock].need})`}</p><button class="btn gold" id="mOk">확인</button>`);
     $('mOk').onclick = closeModal; return;
   }
   const st = starOf(id), cost = lvCost(o.lv), max = o.lv >= MAX_LV, sc = starCost(st), smax = st >= MAX_STAR;
@@ -253,7 +276,7 @@ function charInfo(id) {
     <div class="cbig">${starRow(st, MAX_STAR)}${heroHTML(id, {}, 150)}</div>
     <p>${famTag(c.fam)} <span class="tag job">${JOBS[c.job].name}</span> Lv.${o.lv} · 조각 ${o.sh}</p>
     <div class="skillBox">${sp(JOBS[c.job].icon, 40)}<span><b>특수 스킬 · ${JOBS[c.job].skill}</b><small>${JOBS[c.job].text}</small></span></div>
-    <div class="skillBox" style="--fc:${F.color}"><span class="fico">${F.icon}</span><span><b>계열 특성 · ${F.trait} ${'Ⅰ Ⅱ Ⅲ'.split(' ')[famLv(c.fam) - 1]}단계</b><small>${F.text(famLv(c.fam))} (${F.name} 친구 ${famHave(c.fam)}/${famCount(c.fam)})</small></span></div>
+    <div class="skillBox" style="--fc:${F.color}"><span class="fico">${F.icon}</span><span><b>마을 특성 · ${F.trait} ${'Ⅰ Ⅱ Ⅲ'.split(' ')[famLv(c.fam) - 1]}단계</b><small>${F.text(famLv(c.fam))} (${F.name} 친구 ${famHave(c.fam)}/${famCount(c.fam)})</small></span></div>
     <div class="skillBox"><span class="fico">⭐</span><span><b>성급 ${RAR[st].name}</b><small>${starText(st)}${smax ? '' : `<br>→ ${RAR[st + 1].name}: ${starText(st + 1)}`}</small></span></div>
     <p><b>${sk.name}</b> · ${sk.text(skillVal(c, o.lv, st))}${max ? '' : ` → <b>${sk.text(skillVal(c, o.lv + 1, st))}</b>`}</p>
     <div class="row"><button class="btn" id="mNo">닫기</button>
@@ -326,7 +349,7 @@ async function pgRank(body) {
   try {
     const list = await topScores();
     if (pageNow !== 'rank') return;
-    body.innerHTML = `<div class="list">${list.map((r, i) => `<div class="rowCard ${r.me ? 'me' : ''}"><b class="no">${i + 1}</b>${sp(face(CHAR[r.c] ? r.c : 'c29'), 44)}<span class="t"><b>${esc(r.n)}</b></span><b>${Number(r.s).toLocaleString()}</b></div>`).join('') || '<p class="center">이번 주 첫 기록의 주인공이 되어 봐요!</p>'}</div>`;
+    body.innerHTML = `<div class="list">${list.map((r, i) => `<div class="rowCard ${r.me ? 'me' : ''}"><b class="no">${i + 1}</b>${sp(face(CHAR[r.c] ? r.c : 'm01'), 44)}<span class="t"><b>${esc(r.n)}</b></span><b>${Number(r.s).toLocaleString()}</b></div>`).join('') || '<p class="center">이번 주 첫 기록의 주인공이 되어 봐요!</p>'}</div>`;
   } catch (e) { body.innerHTML = '<p class="center">랭킹을 불러오지 못했어요.</p>'; }
 }
 
@@ -401,6 +424,9 @@ async function result(unit, r, st) {
   save();
   if (rankOn() && !prac) postScore(HUB.name || '손님', S.stats.best, S.cur);
   let mkl = null; if (pass && !prac) mkl = await earnPass(unit.id, unit.title);
+  // 🎫 원정 티켓: 그 단원의 마을 티켓(연습 모드는 없음). 처음 통과한 단원은 더 많이
+  const vil = unit.vil || 'forest', first = pass && !sg.tixFirst;
+  let tix = 0; if (pass && !prac) { tix = earnTix(vil, unit.id, TIX_PASS + (first ? TIX_FIRST : 0), TIX_DAY_UNIT); if (first && tix) sg.tixFirst = 1; save(); }
   const again = r.log.filter((l) => l && !l.first);
   show('result');
   r.clear ? sfx.win() : sfx.hmm();
@@ -408,7 +434,8 @@ async function result(unit, r, st) {
     <div class="resTop">${heroHTML(S.cur, S.cos.on, 120)}<div><div class="stars big">${[1, 2, 3].map((n) => `<i class="${stars >= n ? 'on' : ''}" style="animation-delay:${n * 0.25}s">★</i>`).join('')}</div>
     <p class="score res">${r.score.toLocaleString()}${newBest ? ' <span class="new">최고!</span>' : ''}</p></div></div>
     <div class="resGrid"><span>한 번에 맞힌 문제<b>${r.firstOk} / ${r.total}</b></span><span>가장 긴 연속 정답<b>${r.maxCombo}</b></span><span>먹은 젤리<b>${r.jellies}</b></span><span>피버 타임<b>${r.fevers}번</b></span></div>
-    <div class="gain"><span>${ICO_C}+${coins}</span>${gems ? `<span>${ICO_G}+${gems}</span>` : ''}${mkl && mkl.got ? `<span>${sp('u27', 24)}+${mkl.got} MKL</span>` : ''}</div>
+    <div class="gain"><span>${ICO_C}+${coins}</span>${gems ? `<span>${ICO_G}+${gems}</span>` : ''}${mkl && mkl.got ? `<span>${sp('u27', 24)}+${mkl.got} MKL</span>` : ''}${tix ? `<span>${tixIco(vil)} ${FAMS[vil].short} 티켓 +${tix}</span>` : ''}</div>
+    ${tix ? `<p class="hint">${FAMS[vil].icon} ${FAMS[vil].name} 뽑기에서 친구를 만나 봐요!</p>` : pass && !prac ? '<p class="hint">이 단원 티켓은 오늘 다 받았어요. 다른 원정도 떠나 봐요!</p>' : ''}
     ${prac ? `<p class="prac">🧪 ${PRACTICE_MSG()}</p>` : ''}
     ${pass ? '' : `<p class="hint">한 번에 ${PASS_OK}개를 맞히고 결승선에 닿으면 단원 통과예요.</p>`}
     ${again.length ? `<div class="again"><h3>다시 보면 좋은 문제</h3>${again.map((l) => `<div class="wq"><span>${l.text}</span><b>→ ${esc(String(l.answer))}</b></div>`).join('')}</div>` : ''}

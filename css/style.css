@@ -313,3 +313,23 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
 .fico { width: 40px; text-align: center; font-size: 1.6rem; flex: none; }
 .skillBox[style*="--fc"] { border-left: 10px solid var(--fc); }
 .dex.one > span { display: block; padding: 0; border: 0; background: none; border-radius: 0; white-space: normal; font-size: .95rem; color: var(--ink); }
+
+/* ───────── 🏝️ 몽몽섬 마을 · 원정 티켓 · 관절 친구 (2026-12-17) ───────── */
+.heroBox.rig .hx.body { bottom: -4%; }
+.heroBox.rig canvas { display: block; }
+.tix { display: inline-grid; place-items: center; width: 1.6em; height: 1.25em; border-radius: 6px; background: var(--fc); border: 2px solid var(--ink); font-size: .8em; line-height: 1; vertical-align: -.15em; }
+.stageCard .vil { display: block; font-weight: 800; font-size: .78rem; color: var(--fc); margin-bottom: 2px; }
+.tabs .tixN { font-family: var(--fb); font-weight: 800; font-size: .8em; margin-left: 2px; }
+.vilBox { margin: 10px 0 16px; padding: 14px 16px 16px; border-radius: 24px; background: #fff; border: 3px solid var(--ink); box-shadow: 0 6px 0 var(--ink); border-top: 12px solid var(--fc); }
+.vilHead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.vilHead b { font-family: var(--fd); font-weight: 400; font-size: 1.35rem; color: var(--ink); }
+.vilRow { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.vilRow > span { position: relative; width: 60px; height: 60px; display: grid; place-items: center; border-radius: 14px; background: var(--lilac); border: 2px solid var(--ink); }
+.vilRow > span .spr { filter: brightness(0); opacity: .25; }
+.vilRow > span.have { background: #fff7d6; } .vilRow > span.have .spr { filter: none; opacity: 1; }
+.vilRow > span.lockd { background: #3a2a55; } .vilRow > span i { position: absolute; right: -4px; bottom: -4px; font-style: normal; font-size: 1rem; }
+.tixLine { margin: 6px 0; }
+.vilBox .rates { display: block; margin: 4px 0 10px; font-weight: 800; }
+.vilBox .btn[disabled] { opacity: .45; filter: grayscale(1); }
+.lockCard .sil { filter: brightness(0); opacity: .35; }
+.btn.small { padding: 4px 12px; font-size: .9rem; }
