@@ -202,8 +202,8 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
 .skillBox { display: flex; align-items: center; gap: 12px; text-align: left; background: #fff; border: 3px solid var(--ink); border-radius: 18px; padding: 10px 14px; margin: 10px 0; box-shadow: 0 4px 0 var(--ink); }
 .skillBox b { display: block; } .skillBox small { color: var(--mute); }
 .panel > .spr { display: block; margin: 0 auto; }
-#modalBody:has(.cards3), #modalBody:has(.reveal.n10) { width: min(96vw, 780px); }
-#modalBody .cards3 { grid-template-columns: repeat(3, 1fr); }
+#modalBody:has(.cards3), #modalBody:has(.reveal.n10) { width: min(96vw, 900px); }
+#modalBody .cards3 { grid-template-columns: repeat(4, 1fr); }
 
 @media (max-width: 680px) {
   .stage { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; gap: 10px; }
@@ -214,7 +214,7 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
   .closet { flex-direction: column; } .closet .preview { position: static; width: 100%; }
   .pill { height: 38px; padding: 0 12px 0 6px; } .pill b { font-size: 1rem; }
   .bar h2 { font-size: 1.25rem; } .bar { gap: 6px; padding-left: 10px; padding-right: 10px; }
-  #modalBody .cards3 { grid-template-columns: 1fr; }
+  #modalBody .cards3 { grid-template-columns: 1fr 1fr; }
   .card.gach .btn { min-height: 44px; padding: 8px 14px; font-size: .95rem; }
 }
 

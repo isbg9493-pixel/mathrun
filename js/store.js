@@ -20,6 +20,12 @@ export function load(id) {
   try { raw = JSON.parse(localStorage.getItem(KEY(who)) || 'null'); } catch (e) {}
   const f = fresh();
   S = raw && raw.v === 1 ? { ...f, ...raw, up: { ...f.up, ...raw.up }, cos: { own: {}, on: {}, ...raw.cos }, day: { ...f.day, ...raw.day }, att: { ...f.att, ...raw.att }, stats: { ...f.stats, ...raw.stats } } : f;
+  // 🐺 관절 늑대 시험 선물(2026-12-17): 이미 시작한 친구도 한 번 받아서 바로 달려 볼 수 있게
+  if (raw && !(S.gift && S.gift.wolf)) {
+    S.gift = { ...(S.gift || {}), wolf: 1 };
+    if (!S.chars.c17) S.chars.c17 = { lv: 1, sh: 0, st: 1 };
+    S.cur = 'c17'; save();
+  }
   rollDay();
   return S;
 }

@@ -108,7 +108,7 @@ export const CHARS = [
 export const CHAR = Object.fromEntries(CHARS.map((c) => [c.id, c]));
 // 그림 이름: 달리기 컷이 있으면 첫 컷이 얼굴
 export const face = (id) => (CHAR[id] && CHAR[id].run ? CHAR[id].run + 'f1' : id);
-export const STARTERS = ['c37', 'c41', 'c43'];
+export const STARTERS = ['c17', 'c37', 'c41', 'c43'];   // c17 늑대 = 관절 캐릭터 시험(2026-12-17)
 export const MAX_LV = 10;
 export const lvCost = (lv) => ({ coins: 150 * lv, shards: lv });          // lv → lv+1
 export const DUP_SHARDS = { 1: 2, 2: 3, 3: 5, 4: 8 };
