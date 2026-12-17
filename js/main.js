@@ -366,7 +366,7 @@ async function play(unit) {
   show('run');
   const st = runStats();
   startRun({
-    qs, st, ch: curChar().id, run: curChar().run, job: JOBS[curChar().job], cos: S.cos.on, themeIdx: unit.th || 0, paintSprites: paint,
+    qs, st, ch: curChar().id, run: curChar().run, rig: curChar().rig, job: JOBS[curChar().job], cos: S.cos.on, themeIdx: unit.th || 0, paintSprites: paint,
     paintIcon: (el, name) => { el.classList.add('spr'); el.style.cssText = sprStyle(name, 44); },
     canContinue: () => new Promise((res) => {
       if (S.coins < CONTINUE_COST) return res(false);

@@ -1,5 +1,6 @@
 // 달리기 한 판 — 캔버스 게임 + 문제 구간(슬로모션 · 정답 젤리)
 // 밖에서 쓰는 것: atlasReady, startRun(opts), pauseRun(bool), stopRun()
+import { drawRig, rigImage, poseRun, poseJump, poseSlide } from './rig.js';
 import { ATLAS, STEP, PAGES } from './atlas.js';
 import { THEMES } from './data.js';
 import { check, pretty } from './engine.js';
@@ -553,11 +554,22 @@ function drawPlayer(p, t, fever) {
     sy = 1 + up * 0.035 - c * 0.07; sxs = 1 - up * 0.02 + c * 0.05;
     rot = 0.07 + Math.sin(f * Math.PI * 2) * 0.025;
   }
+  // 🦴 관절 캐릭터(rig.js)가 있는 친구: 부위를 돌려 그린다 — 몸 눌림·기울기는 관절이 대신하므로 끔
+  const rig = G.o.rig && rigImage(G.o.rig).naturalWidth ? G.o.rig : null;
+  if (rig) {
+    const pose = p.slide ? poseSlide(t * 2) : air ? poseJump(p.vy) : poseRun((G.cam / (STRIDE * 2)) % 1);
+    ctx.save(); ctx.translate(x, y + 6);
+    if (cos.back) spr(cos.back, -8, -hh * 0.22, 74, { alpha: 0.95 });
+    drawRig(ctx, rig, 0, 0, hh * 1.08, pose);
+    if (cos.hat) spr(cos.hat, 6, -hh * (p.slide ? 0.62 : 0.96), cos.hat === 'k20' ? 30 : 44, { rot: -0.1 });
+    ctx.restore(); ctx.globalAlpha = 1;
+  } else {
   ctx.save(); ctx.translate(x, y + dy); ctx.rotate(rot); ctx.scale(sxs, sy);
   if (cos.back) spr(cos.back, -8, -hh * 0.22, 74, { alpha: 0.95 });
   spr(body, 0, 0, hh);
   if (cos.hat) spr(cos.hat, 2, -hh * 0.74, cos.hat === 'k20' ? 30 : 44, { rot: -0.1 });
   ctx.restore(); ctx.globalAlpha = 1;
+  }
   if (G.flyT > 0) for (let i = 0; i < 2; i++) part(x - 30 + rnd(-10, 10), y - 30 + rnd(-20, 20), -120, rnd(-20, 20), 0.5, pick(RAINBOW), 5);
   if (G.shields > 0) { ctx.strokeStyle = 'rgba(145,167,255,.9)'; ctx.lineWidth = 4; ctx.fillStyle = 'rgba(145,167,255,.18)'; ctx.beginPath(); ctx.arc(x, y - 46, 66 + Math.sin(t * 5) * 3, 0, 6.3); ctx.fill(); ctx.stroke(); }
 }

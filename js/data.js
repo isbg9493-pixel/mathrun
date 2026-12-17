@@ -72,11 +72,11 @@ export const JOBS = {
 };
 
 // 캐릭터 46명 (이름은 모두 새로 지은 것). rar = 처음 별, run = 달리기 컷(r01~r27), fam = 계열
-const C = (id, name, rar, skill, job, fam, run) => ({ id, name, rar, skill, job, fam, run });
+const C = (id, name, rar, skill, job, fam, run, rig) => ({ id, name, rar, skill, job, fam, run, rig });   // rig = 관절 캐릭터(rig.js)
 export const CHARS = [
   // 🐾 수인
   C('c37', '당근 토끼 깡총', 1, 'jump', 'archer', 'beast', 'r18'), C('c25', '고양이 검사 냥이', 1, 'score', 'knight', 'beast'),
-  C('c31', '여우 소녀 단풍', 1, 'coin', 'bard', 'beast'), C('c17', '늑대 전사 으르렁', 1, 'hp', 'giant', 'beast', 'r14'),
+  C('c31', '여우 소녀 단풍', 1, 'coin', 'bard', 'beast'), C('c17', '늑대 전사 으르렁', 1, 'hp', 'giant', 'beast', 'r14', 'wolf'),
   C('c36', '복면 고양이 살금', 2, 'coin', 'rogue', 'beast', 'r17'), C('c38', '곰 수호자 우람', 2, 'hp', 'knight', 'beast', 'r19'),
   C('c39', '여우불 주술사 아롱', 3, 'fever', 'mage', 'beast', 'r20'), C('c35', '그림자 고양이 까망', 3, 'coin', 'mage', 'beast'),
   // 🌿 자연
