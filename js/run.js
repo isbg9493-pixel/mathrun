@@ -1,0 +1,546 @@
+// 달리기 한 판 — 캔버스 게임 + 문제 구간(슬로모션 · 정답 젤리)
+// 밖에서 쓰는 것: atlasReady, startRun(opts), pauseRun(bool), stopRun()
+import { ATLAS } from './atlas.js';
+import { THEMES } from './data.js';
+import { check, pretty } from './engine.js';
+import { sfx } from './sfx.js';
+
+const img = new Image();
+export const atlasReady = new Promise((res) => { img.onload = res; img.onerror = res; });
+img.src = 'assets/sprites.webp';
+
+const $ = (id) => document.getElementById(id);
+const GRAV = 2600, JUMP1 = -900, JUMP2 = -800, PH = 92, PSLIDE = 44;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+let G = null, raf = 0, ctx = null, cv = null;
+let W = 960, H = 540, GY = 454, PX = 190, scale = 1;
+
+function fit() {
+  if (!cv) return;
+  const r = cv.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const asp = r.width / r.height;
+  W = Math.max(720, 540 * asp); H = W / asp;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  scale = cv.width / W; GY = H - 86; PX = Math.max(130, W * 0.2);
+}
+
+// ───────── 그리기 도우미 ─────────
+// 가운데 아래(x, y)가 기준. h = 그릴 높이
+function spr(name, x, y, h, o) {
+  const a = ATLAS[name]; if (!a) return 0;
+  const s = h / a[3], w = a[2] * s;
+  if (o) {
+    ctx.save(); ctx.translate(x, y);
+    if (o.rot) ctx.rotate(o.rot);
+    ctx.scale((o.flip ? -1 : 1) * (o.sx || 1), o.sy || 1);
+    if (o.alpha != null) ctx.globalAlpha *= o.alpha;
+    ctx.drawImage(img, a[0], a[1], a[2], a[3], -w / 2, -h, w, h);
+    ctx.restore();
+  } else ctx.drawImage(img, a[0], a[1], a[2], a[3], x - w / 2, y - h, w, h);
+  return w;
+}
+const sprW = (name, h) => { const a = ATLAS[name]; return a ? a[2] * h / a[3] : 0; };
+
+// ───────── 코스 만들기 ─────────
+const OBS = [['m08', 62], ['m06', 46], ['m07', 58], ['m15', 56]];
+function addJelly(x, up, kind = 'jelly') { G.objs.push({ k: kind, x, up }); }
+function addObs(x) { const [s, h] = pick(OBS); const w = sprW(s, h); G.objs.push({ k: 'obs', x, up: 0, s, h, w }); return w; }
+function addHang(x) { G.objs.push({ k: 'hang', x, up: 56, s: pick(['m16', 'm17']), h: 74, w: 60 }); }
+function addItem(x, up, it) { G.objs.push({ k: 'item', x, up, it: it || pick(['heart', 'magnet', 'shield', 'bolt', 'box', 'box']) }); }
+const ITEM_SPR = { heart: 'j26', magnet: 'j31', shield: 'j32', bolt: 'j12', box: 'j46' };
+
+const PAT = {
+  line(x) { for (let i = 0; i < 7; i++) addJelly(x + i * 48, 34, i === 3 ? 'coin' : 'jelly'); return 380; },
+  arc(x) { for (let i = 0; i < 8; i++) addJelly(x + i * 44, 34 + Math.sin(i / 7 * Math.PI) * 130, i === 4 ? 'star' : 'jelly'); return 400; },
+  rock(x) {
+    const w = addObs(x + 230);
+    for (let i = 0; i < 7; i++) addJelly(x + 230 - 150 + i * 50, 40 + Math.sin(i / 6 * Math.PI) * 135);
+    return 500 + w * 0.5;
+  },
+  hang(x) { addHang(x + 240); for (let i = 0; i < 7; i++) addJelly(x + 90 + i * 50, 22, i % 3 === 1 ? 'coin' : 'jelly'); return 500; },
+  plat(x) {
+    G.objs.push({ k: 'plat', x: x + 260, up: 150, w: 210 });
+    for (let i = 0; i < 4; i++) addJelly(x + 185 + i * 50, 190, 'coin');
+    if (Math.random() < 0.45) addItem(x + 260, 250);
+    for (let i = 0; i < 5; i++) addJelly(x + 60 + i * 50, 34);
+    return 560;
+  },
+  pad(x) {
+    G.objs.push({ k: 'pad', x: x + 130, up: 0 });
+    for (let i = 0; i < 9; i++) addJelly(x + 170 + i * 48, 120 + Math.sin(i / 8 * Math.PI) * 190, i % 2 ? 'star' : 'coin');
+    return 640;
+  },
+  item(x) { addItem(x + 140, 130); for (let i = 0; i < 4; i++) addJelly(x + 40 + i * 48, 34); return 300; },
+  twin(x) { addObs(x + 220); addHang(x + 520); for (let i = 0; i < 5; i++) addJelly(x + 420 + i * 48, 22); return 760; },
+  stair(x) {
+    G.objs.push({ k: 'plat', x: x + 220, up: 120, w: 190 }); G.objs.push({ k: 'plat', x: x + 520, up: 230, w: 190 });
+    for (let i = 0; i < 3; i++) { addJelly(x + 170 + i * 50, 160, 'coin'); addJelly(x + 470 + i * 50, 270, 'star'); }
+    addObs(x + 420);
+    return 820;
+  },
+};
+function spawnChunk() {
+  const d = G.done;                      // 푼 문제 수가 늘수록 어려운 모양이 섞인다
+  const bag = ['line', 'arc', 'rock', 'hang', 'plat', 'rock', 'hang', 'item'];
+  if (d >= 1) bag.push('pad', 'plat');
+  if (d >= 3) bag.push('twin', 'stair');
+  if (d >= 6) bag.push('twin', 'stair', 'rock');
+  let p = pick(bag);
+  if (p === G.lastPat) p = pick(bag);
+  if (G.hp < G.st.maxHp * 0.4 && Math.random() < 0.5) { addItem(G.spawnX + 120, 120, 'heart'); G.spawnX += 220; }   // 힘들 때는 하트가 자주
+  G.lastPat = p;
+  G.spawnX += PAT[p](G.spawnX) + rnd(40, 120);
+}
+
+// ───────── 한 판 시작 ─────────
+export function startRun(o) {
+  stopRun();
+  cv = $('cv'); ctx = cv.getContext('2d'); fit();
+  const st = o.st;
+  G = {
+    o, st, qs: o.qs, qi: 0, done: 0, firstOk: 0, log: [],
+    phase: 'run', t: 0, ts: 1, cam: 0, speed: 330, spawnX: 700, objs: [], parts: [], lastPat: '',
+    hp: st.maxHp, score: 0, coins: 0, jellies: 0, combo: 0, maxCombo: 0, eatN: 0,
+    feverN: 0, feverT: 0, fevers: 0, feverWait: false, magnetT: 0, dashT: 0, shields: st.shields, inv: 0,
+    nextAsk: 4.5, theme: o.themeIdx % THEMES.length, flash: 0, shake: 0, revived: false, contUsed: false,
+    p: { y: GY, vy: 0, ground: true, jumps: 0, slide: false, ox: 0, land: 0, pety: GY }, leap: null, goal: null, paused: false, ended: false,
+    tries: 0, askT: 0, busy: false, sp: 0, flyT: 0, giantT: 0, skills: 0,
+  };
+  const jb = o.job; $('skillName').textContent = jb ? jb.skill : '';
+  if (jb && o.paintIcon) o.paintIcon($('skillIcon'), jb.icon);
+  G.p.y = GY;
+  hudInit();
+  $('qcard').classList.remove('show'); $('answers').classList.remove('show'); $('answers').innerHTML = '';
+  let last = performance.now();
+  const loop = (now) => {
+    raf = requestAnimationFrame(loop);
+    const dt = Math.min(0.033, (now - last) / 1000); last = now;
+    if (!G) return;
+    if (!G.paused) update(dt);
+    render();
+  };
+  raf = requestAnimationFrame(loop);
+}
+export function stopRun() { cancelAnimationFrame(raf); raf = 0; G = null; }
+export function pauseRun(v) { if (G) G.paused = !!v; }
+export const runActive = () => !!G && !G.ended;
+window.__run = () => G;   // 점검용
+
+// ───────── 조작 ─────────
+function jump() {
+  if (!G || G.paused || G.phase !== 'run') return;
+  const p = G.p;
+  if (p.jumps >= G.st.jumps) return;
+  p.vy = p.jumps === 0 ? JUMP1 : JUMP2; p.jumps++; p.ground = false; p.slide = false;
+  sfx.jump();
+  for (let i = 0; i < 5; i++) part(PX + rnd(-14, 14), p.y, rnd(-60, 60), rnd(-40, 20), 0.35, '#fff', 5);
+}
+function slide(on) { if (!G || G.paused) return; if (on && G.phase === 'run' && !G.p.slide) sfx.slide(); G.p.wantSlide = !!on; }
+
+// 직업 특수 스킬
+function useSkill() {
+  if (!G || G.paused || G.phase !== 'run' || G.sp < 100 || !G.o.job) return;
+  const j = G.o.job, p = G.p, st = G.st;
+  G.sp = 0; G.skills++; G.flash = 0.35; sfx.fever();
+  floatText(W / 2, H * 0.45, j.skill + '!', '#ffe066', 46);
+  const ahead = (o) => (o.k === 'obs' || o.k === 'hang') && !o.hit && o.x - G.cam > PX - 40 && o.x - G.cam < W + 500;
+  if (j.kind === 'dash') { G.dashT = j.v; G.inv = Math.max(G.inv, j.v + 0.4); }
+  else if (j.kind === 'convert') G.objs.forEach((o) => { if (ahead(o)) { burst(o.x - G.cam, GY - o.up - 30, '#ffe066', 10); o.k = 'star'; o.up = 44; } });
+  else if (j.kind === 'burst' || j.kind === 'boom') {
+    G.objs.forEach((o) => { if (ahead(o)) { o.hit = true; o.fly = 1; G.score += 150; G.coins += 3; burst(o.x - G.cam, GY - o.up - 30, j.kind === 'boom' ? '#ff922b' : '#fff', 14); } });
+    if (j.kind === 'burst') G.magnetT = Math.max(G.magnetT, j.v); else { G.dashT = j.v; G.inv = Math.max(G.inv, j.v + 0.4); }
+  }
+  else if (j.kind === 'shield') G.shields += j.v;
+  else if (j.kind === 'heal') { G.hp = Math.min(st.maxHp, G.hp + j.v); burst(PX, p.y - 50, '#b2f2bb', 24); }
+  else if (j.kind === 'fever') startFever();
+  else if (j.kind === 'giant') { G.giantT = j.v; G.inv = Math.max(G.inv, j.v + 0.6); }
+  else if (j.kind === 'fly') {
+    G.flyT = j.v; G.inv = Math.max(G.inv, j.v + 1); p.ground = false; p.on = null; p.jumps = 1;
+    for (let x = G.cam + PX + 160, i = 0; x < G.cam + PX + G.speed * j.v; x += 52, i++) addJelly(x, 232 + Math.sin(i / 3) * 26, i % 4 === 0 ? 'star' : 'coin');
+  }
+}
+
+let bound = false;
+export function bindControls() {
+  if (bound) return; bound = true;
+  cv = $('cv');
+  const hold = (el, down, up) => {
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); down(e); });
+    const u = (e) => { if (up) up(e); };
+    el.addEventListener('pointerup', u); el.addEventListener('pointercancel', u); el.addEventListener('pointerleave', u);
+  };
+  hold($('btnJump'), jump);
+  hold($('btnSkill'), useSkill);
+  hold($('btnSlide'), () => slide(true), () => slide(false));
+  hold(cv, (e) => { const r = cv.getBoundingClientRect(); if (e.clientX - r.left < r.width / 2) jump(); else slide(true); }, () => slide(false));
+  window.addEventListener('keydown', (e) => {
+    if (!G) return;
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); if (!e.repeat) jump(); }
+    else if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); slide(true); }
+    else if (e.code === 'KeyF' || e.code === 'Enter') useSkill();
+    else if (/^(Digit|Numpad)[1-4]$/.test(e.code) && G.phase === 'ask') { const b = $('answers').children[+e.code.slice(-1) - 1]; if (b) b.click(); }
+  });
+  window.addEventListener('keyup', (e) => { if (e.code === 'ArrowDown' || e.code === 'KeyS') slide(false); });
+  window.addEventListener('resize', fit);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && G && !G.ended && G.o.onHide) G.o.onHide(); });
+}
+
+// ───────── 입자·글자 ─────────
+function part(x, y, vx, vy, life, c, s, txt) { G.parts.push({ x, y, vx, vy, t: 0, life, c, s, txt }); }
+function burst(x, y, c, n = 12) { for (let i = 0; i < n; i++) { const a = rnd(0, 6.28), v = rnd(80, 320); part(x, y, Math.cos(a) * v, Math.sin(a) * v - 80, rnd(0.4, 0.8), c, rnd(4, 9)); } }
+function floatText(x, y, txt, c = '#fff', s = 26) { part(x, y, 0, -70, 1, c, s, txt); }
+const RAINBOW = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#4dabf7', '#b197fc'];
+
+// ───────── 문제 구간 ─────────
+function beginAsk() {
+  const q = G.qs[G.qi];
+  G.phase = 'ask'; G.tries = 0; G.askT = 0; G.busy = false; G.p.wantSlide = false;
+  $('qtext').innerHTML = q.text || '';
+  $('qvis').innerHTML = q.visual || '';
+  $('qhint').textContent = ''; $('qhint').classList.remove('show');
+  pretty($('qtext'));
+  const dots = $('qdots'); dots.innerHTML = '';
+  G.qs.forEach((_, i) => { const d = document.createElement('i'); const l = G.log[i]; d.className = i === G.qi ? 'now' : l ? (l.first ? 'ok' : 'retry') : ''; dots.appendChild(d); });
+  const box = $('answers'); box.innerHTML = '';
+  const jel = ['j07', 'j08', 'j13', 'j40', 'j09'];
+  q.options.forEach((op, i) => {
+    const b = document.createElement('button');
+    b.className = 'ans'; b.dataset.v = op.v;
+    b.innerHTML = '<i class="jel" data-s="' + jel[i % jel.length] + '"></i><span>' + (op.label != null ? esc(String(op.label)) : op.html) + '</span>';
+    b.onclick = () => choose(op, b);
+    box.appendChild(b);
+  });
+  if (G.o.paintSprites) G.o.paintSprites(box);
+  pretty(box);
+  $('qcard').classList.add('show'); box.classList.add('show');
+  sfx.pop();
+}
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function choose(op, btn) {
+  if (!G || G.phase !== 'ask' || G.busy || G.paused || btn.classList.contains('gone')) return;
+  G.busy = true;
+  const cr = cv.getBoundingClientRect(), br = btn.getBoundingClientRect();
+  const tx = (br.left + 34 - cr.left) / cr.width * W, ty = (br.top + br.height / 2 - cr.top) / cr.height * H + 46;
+  const p = G.p;
+  G.leap = { t: 0, d: 0.3, x0: PX + p.ox, y0: p.y, x1: tx, y1: ty, cb: () => judge(op, btn, tx, ty) };
+  sfx.jump();
+}
+function judge(op, btn, tx, ty) {
+  const q = G.qs[G.qi], p = G.p;
+  p.ox = tx - PX; p.y = ty; p.vy = -260; p.ground = false;
+  if (check(q, op.v)) {
+    const first = G.tries === 0;
+    btn.classList.add('ok');
+    G.log[G.qi] = { id: q.id || q.type, text: q.text, answer: q.answer, first, tries: G.tries + 1 };
+    G.done++;
+    if (first) {
+      G.firstOk++; G.combo++; G.sp = Math.min(100, G.sp + 30); G.maxCombo = Math.max(G.maxCombo, G.combo);
+      const bonus = Math.max(0, Math.round(300 - G.askT * 20)), pts = 500 + bonus + G.combo * 50;
+      G.score += pts; floatText(tx, ty - 70, '+' + pts, '#ffe066', 30);
+      if (G.combo >= 2) floatText(tx, ty - 110, G.combo + '연속!', '#ff8fab', 28);
+      G.hp = Math.min(G.st.maxHp, G.hp + 12 + G.st.heal);
+      if (G.feverT <= 0) { G.feverN++; if (G.feverN >= 3) G.feverWait = true; }
+    } else {
+      G.score += 150; floatText(tx, ty - 70, '알아냈다! +150', '#b2f2bb', 24);
+      G.hp = Math.min(G.st.maxHp, G.hp + 5);
+    }
+    burst(tx, ty - 40, pick(RAINBOW), 22); burst(tx, ty - 40, '#fff', 10);
+    sfx.ok(); G.flash = 0.25;
+    setTimeout(endAsk, 850);
+  } else {
+    G.tries++; G.combo = 0;
+    btn.classList.add('gone');
+    sfx.hmm();
+    for (let i = 0; i < 8; i++) part(tx + rnd(-20, 20), ty - 40, rnd(-60, 60), rnd(-90, -20), 0.6, '#dfe7f1', rnd(6, 12));
+    const hint = G.tries === 1 ? (q.hintText || '괜찮아! 다시 한번 살펴보자.') : (q.hint3Text || q.hintText || '빛나는 젤리를 잘 봐!');
+    const h = $('qhint'); h.textContent = '💡 ' + stripTags(hint); h.classList.add('show');
+    if (G.tries >= 2) [...$('answers').children].forEach((b) => { if (check(q, b.dataset.v)) b.classList.add('glow'); });
+    G.busy = false;
+  }
+}
+const stripTags = (s) => String(s).replace(/<[^>]+>/g, '');
+
+function endAsk() {
+  if (!G) return;
+  $('qcard').classList.remove('show'); $('answers').classList.remove('show');
+  G.qi++; G.busy = false; G.inv = Math.max(G.inv, 1.2);
+  G.spawnX = Math.max(G.spawnX, G.cam + W + 80);
+  if (G.qi >= G.qs.length) {            // 마지막 문제 → 결승선
+    G.phase = 'run'; G.nextAsk = 1e9;
+    const gx = G.cam + W + 900;
+    for (let i = 0; i < 16; i++) addJelly(G.cam + W + 60 + i * 50, 40 + Math.abs(Math.sin(i / 2.5)) * 130, i % 3 ? 'coin' : 'star');
+    G.goal = { x: gx }; G.spawnX = 1e12;
+  } else {
+    G.phase = 'run'; G.nextAsk = rnd(6.5, 8.5);
+    if (G.done % 3 === 0) { G.objs.push({ k: 'portal', x: G.cam + W + 260, up: 0 }); G.spawnX = Math.max(G.spawnX, G.cam + W + 520); }
+  }
+  if (G.feverWait) { G.feverWait = false; startFever(); }
+}
+function startFever() {
+  G.feverT = G.st.fever; G.feverN = 3; G.fevers++; G.inv = Math.max(G.inv, G.st.fever);
+  sfx.fever(); floatText(W / 2, H * 0.4, 'FEVER TIME!', '#fff', 54); G.flash = 0.5;
+}
+
+// ───────── 업데이트 ─────────
+function update(dt) {
+  G.t += dt;
+  const p = G.p, st = G.st;
+  const run = G.phase === 'run';
+  const fever = G.feverT > 0, dash = G.dashT > 0;
+  const target = G.phase === 'ask' || G.phase === 'down' ? 0.08 : G.phase === 'win' ? 0.35 : (fever ? 1.35 : 1) * (dash ? 1.5 : 1);
+  G.ts += (target - G.ts) * Math.min(1, dt * 6);
+  const wdt = dt * G.ts;
+  G.speed = 330 + Math.min(130, G.done * 13);
+  G.cam += G.speed * wdt;
+  if (G.flash > 0) G.flash -= dt; if (G.shake > 0) G.shake -= dt;
+  if (G.inv > 0) G.inv -= dt;
+
+  // 플레이어
+  if (G.leap) {
+    const L = G.leap; L.t += dt;
+    const k = Math.min(1, L.t / L.d), e = 1 - (1 - k) * (1 - k);
+    p.ox = L.x0 + (L.x1 - L.x0) * e - PX; p.y = L.y0 + (L.y1 - L.y0) * e - Math.sin(k * Math.PI) * 40;
+    if (k >= 1) { G.leap = null; L.cb(); }
+  } else if (G.flyT > 0 && run) {
+    G.flyT -= dt; p.ox += (0 - p.ox) * Math.min(1, dt * 5); p.slide = false; p.ground = false; p.vy = 0;
+    p.y += (GY - 215 + Math.sin(G.t * 5) * 10 - p.y) * Math.min(1, dt * 6);
+  } else {
+    p.ox += (0 - p.ox) * Math.min(1, dt * 5);
+    p.slide = p.ground && p.wantSlide && run;
+    if (!p.ground) {
+      p.vy += GRAV * dt; let ny = p.y + p.vy * dt; let landed = false;
+      if (p.vy > 0) {
+        for (const o of G.objs) {
+          if (o.k !== 'plat') continue;
+          const sx = o.x - G.cam, top = GY - o.up;
+          if (Math.abs(PX + p.ox - sx) < o.w / 2 + 14 && p.y <= top + 2 && ny >= top) { ny = top; landed = true; p.on = o; }
+        }
+        if (ny >= GY) { ny = GY; landed = true; p.on = null; }
+      }
+      p.y = ny;
+      if (landed) { p.vy = 0; p.ground = true; p.jumps = 0; p.land = 0.15; }
+    } else if (p.on) {      // 발판 위: 끝에서 떨어지기
+      if (Math.abs(PX + p.ox - (p.on.x - G.cam)) > p.on.w / 2 + 14) { p.on = null; p.ground = false; p.vy = 0; p.jumps = Math.max(p.jumps, 1); }
+      else p.y = GY - p.on.up;
+    } else p.y = GY;
+  }
+  if (p.land > 0) p.land -= dt;
+  p.pety += (p.y - p.pety) * Math.min(1, dt * 7);
+
+  if (run) {
+    G.hp -= 1.5 * dt * (fever || G.flyT > 0 ? 0 : 1);
+    if (G.magnetT > 0) G.magnetT -= dt;
+    if (G.dashT > 0) G.dashT -= dt;
+    if (G.giantT > 0) G.giantT -= dt;
+    if (fever) { G.feverT -= dt; if (G.feverT <= 0) { G.feverN = 0; } }
+    G.nextAsk -= dt;
+    // 코스 깔기 — 문제 구간 직전에는 비운다
+    while (G.nextAsk > 1.6 && G.spawnX < G.cam + W + 500) spawnChunk();
+    if (G.nextAsk <= 0 && p.ground && !fever) {
+      const danger = G.objs.some((o) => (o.k === 'obs' || o.k === 'hang' || o.k === 'pad' || o.k === 'portal') && o.x - G.cam > PX - 80 && o.x - G.cam < W + 40);
+      if (!danger) beginAsk();
+    }
+  } else if (G.phase === 'ask') G.askT += dt;
+
+  // 물체
+  const px = PX + p.ox, ph = p.slide ? PSLIDE : PH, pcy = p.y - ph / 2;
+  const mag = G.magnetT > 0 || fever || dash;
+  for (const o of G.objs) {
+    const sx = o.x - G.cam, oy = GY - o.up;
+    if (o.k === 'jelly' || o.k === 'coin' || o.k === 'star' || o.k === 'item') {
+      const dx = px - sx, dy = pcy - (oy - 18), d2 = dx * dx + dy * dy;
+      if (mag && o.k !== 'item' && d2 < 320 * 320 && sx > px - 60) { o.x += dx * Math.min(1, dt * 9); o.up -= dy * Math.min(1, dt * 9); }
+      if (d2 < 46 * 46 && run) { o.dead = true; collect(o, sx, oy); }
+    } else if ((o.k === 'obs' || o.k === 'hang') && run && !o.hit) {
+      const hw = o.w * 0.36, top = oy - o.h * 0.86, bot = o.k === 'hang' ? oy : oy;
+      const hangTop = o.k === 'hang' ? -1e4 : top;        // 매달린 가시는 위로 쭉 이어진다
+      if (Math.abs(px - sx) < hw + 16 && p.y > hangTop + 6 && p.y - ph < bot - 6) {
+        if (G.flyT > 0) { /* 하늘에서는 지나간다 */ }
+        else if (fever || dash || G.giantT > 0) { o.hit = true; o.fly = 1; G.score += 100; burst(sx, oy - 30, '#ffd43b', 10); sfx.pop(); }
+        else if (G.inv <= 0) hurt(o);
+      }
+    } else if (o.k === 'pad' && run && !o.used && Math.abs(px - sx) < 44 && p.ground && !p.on) {
+      o.used = true; p.vy = -1250; p.ground = false; p.jumps = 1; sfx.item(); burst(sx, GY - 10, '#ffd43b', 14);
+    } else if (o.k === 'portal' && !o.used && sx < px) {
+      o.used = true; G.theme = (G.theme + 1) % THEMES.length; G.flash = 0.6; sfx.item();
+      floatText(W / 2, H * 0.42, THEMES[G.theme].name, '#fff', 40);
+    }
+    if (o.fly) { o.x += 900 * dt; o.up += 700 * dt; }
+    if (sx < -260 || o.up > 1400) o.dead = true;
+  }
+  G.objs = G.objs.filter((o) => !o.dead);
+
+  // 결승선
+  if (G.goal && G.phase === 'run' && G.cam + px > G.goal.x) {
+    G.phase = 'win'; sfx.win(); p.vy = -700; p.ground = false; G.inv = 9;
+    for (let i = 0; i < 6; i++) setTimeout(() => G && burst(rnd(W * 0.2, W * 0.8), rnd(H * 0.2, H * 0.6), pick(RAINBOW), 26), i * 180);
+    setTimeout(() => finish(true), 1700);
+  }
+  // 쓰러짐
+  if (G.hp <= 0 && G.phase === 'run') {
+    if (st.revive && !G.revived) { G.revived = true; G.hp = st.revive; G.inv = 2.5; G.flash = 0.5; sfx.item(); floatText(px, p.y - 120, '다시 일어났다!', '#ffe066', 30); }
+    else down();
+  }
+  for (const q of G.parts) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; if (!q.txt) q.vy += 500 * dt; }
+  G.parts = G.parts.filter((q) => q.t < q.life);
+  hud();
+}
+
+function collect(o, sx, oy) {
+  const st = G.st, fever = G.feverT > 0;
+  if (o.k === 'item') {
+    let it = o.it;
+    if (it === 'box') it = pick(['heart', 'magnet', 'shield', 'bolt', 'coins']);
+    sfx.item(); burst(sx, oy - 20, '#fff', 12);
+    if (it === 'heart') { G.hp = Math.min(st.maxHp, G.hp + 25); floatText(sx, oy - 50, '체력 +25', '#ff8787'); }
+    else if (it === 'magnet') { G.magnetT = st.magnet; floatText(sx, oy - 50, '자석!', '#74c0fc'); }
+    else if (it === 'shield') { G.shields++; floatText(sx, oy - 50, '방패!', '#91a7ff'); }
+    else if (it === 'bolt') { G.dashT = 3; G.inv = Math.max(G.inv, 3.3); floatText(sx, oy - 50, '번개 질주!', '#ffe066'); }
+    else { const n = 30; G.coins += n; floatText(sx, oy - 50, '코인 +' + n, '#ffd43b'); }
+    return;
+  }
+  G.jellies++; G.eatN++; G.sp = Math.min(100, G.sp + (o.k === 'star' ? 3 : 1.6));
+  const mul = (fever ? 2 : 1);
+  if (o.k === 'coin') { G.coins += mul; G.score += 5 * mul; if (G.eatN % 2 === 0) sfx.coin(); }
+  else { G.score += Math.round((o.k === 'star' ? 50 : 10) * st.jellyMul * mul); sfx.eat(G.eatN); }
+  if (Math.random() < 0.5) part(sx, oy - 18, rnd(-40, 40), -120, 0.4, o.k === 'coin' ? '#ffd43b' : '#ffc9de', 6);
+}
+function hurt(o) {
+  o.hit = true;
+  if (G.shields > 0) { G.shields--; G.inv = 1.2; sfx.pop(); burst(PX, G.p.y - 50, '#91a7ff', 16); floatText(PX, G.p.y - 120, '방패가 막았다!', '#dbe4ff', 24); return; }
+  G.hp -= 18; G.inv = 1.6; G.shake = 0.3; G.combo = 0; sfx.hit();
+  burst(PX, G.p.y - 50, '#ff8787', 10);
+}
+async function down() {
+  G.phase = 'down';
+  let again = false;
+  if (!G.contUsed && G.o.canContinue) { G.paused = true; try { again = await G.o.canContinue(); } catch (e) {} if (!G) return; G.paused = false; }
+  if (again) { G.contUsed = true; G.hp = G.st.maxHp * 0.6; G.inv = 3; G.phase = 'run'; G.flash = 0.4; G.nextAsk = Math.max(G.nextAsk, 2.5); G.spawnX = Math.max(G.spawnX, G.cam + W + 80); }
+  else finish(false);
+}
+function finish(clear) {
+  if (!G || G.ended) return;
+  G.ended = true;
+  $('qcard').classList.remove('show'); $('answers').classList.remove('show');
+  const r = { clear, score: Math.round(G.score), coins: G.coins, jellies: G.jellies, firstOk: G.firstOk, answered: G.done, total: G.qs.length, maxCombo: G.maxCombo, fevers: G.fevers, skills: G.skills, log: G.log };
+  const cb = G.o.onEnd;
+  setTimeout(() => { stopRun(); cb(r); }, clear ? 200 : 700);
+}
+
+// ───────── HUD ─────────
+let hudPrev = {};
+function hudInit() { hudPrev = {}; $('hudItems').innerHTML = ''; }
+function setTxt(id, v) { if (hudPrev[id] !== v) { hudPrev[id] = v; $(id).textContent = v; } }
+function hud() {
+  const hp = clamp(G.hp / G.st.maxHp, 0, 1), w = Math.round(hp * 100);
+  if (hudPrev.hp !== w) { hudPrev.hp = w; $('hpFill').style.width = w + '%'; $('hpFill').classList.toggle('low', hp < 0.25); }
+  setTxt('hudScore', Math.round(G.score).toLocaleString());
+  setTxt('hudCoin', String(G.coins));
+  setTxt('hudQ', Math.min(G.done + (G.phase === 'ask' ? 1 : 0), G.qs.length) + ' / ' + G.qs.length);
+  const f = G.feverT > 0 ? Math.round(G.feverT / G.st.fever * 100) : Math.round(G.feverN / 3 * 100);
+  if (hudPrev.fv !== f) { hudPrev.fv = f; $('feverFill').style.width = f + '%'; }
+  const on = G.feverT > 0; if (hudPrev.fon !== on) { hudPrev.fon = on; $('feverBar').classList.toggle('on', on); }
+  const items = (G.shields > 0 ? '🛡️' + (G.shields > 1 ? '×' + G.shields : '') + ' ' : '') + (G.magnetT > 0 ? '🧲 ' : '') + (G.dashT > 0 ? '⚡ ' : '');
+  setTxt('hudItems', items);
+  const s = Math.round(G.sp); if (hudPrev.sp !== s) { hudPrev.sp = s; $('skillFill').style.height = s + '%'; $('btnSkill').classList.toggle('ready', s >= 100); }
+}
+
+// ───────── 그리기 ─────────
+function render() {
+  if (!G || !ctx) return;
+  const th = THEMES[G.theme], p = G.p, t = G.t, fever = G.feverT > 0;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  if (G.shake > 0) ctx.translate(rnd(-5, 5), rnd(-4, 4));
+  // 하늘
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, th.sky[0]); g.addColorStop(1, th.sky[1]);
+  ctx.fillStyle = g; ctx.fillRect(-10, -10, W + 20, H + 20);
+  // 먼 배경 그림(좌우로 뒤집어 가며 이어 붙임)
+  const a = ATLAS[th.bg], bh = Math.max(GY + 10, 420), bw = a[2] * bh / a[3];
+  const off = (G.cam * 0.12) % (bw * 2);
+  ctx.globalAlpha = 0.92;
+  for (let i = -1, x = -off; x < W + bw; i++, x += bw) {
+    if (x + bw < 0) continue;
+    const n = Math.round((x + off) / bw);
+    ctx.save(); ctx.translate(x + bw / 2, 0); if (n % 2) ctx.scale(-1, 1);
+    ctx.drawImage(img, a[0] + 7, a[1] + 4, a[2] - 14, a[3] - 8, -bw / 2 - 1, GY + 10 - bh, bw + 2, bh); ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+  if (fever) { const fg = ctx.createLinearGradient(0, 0, W, 0); RAINBOW.forEach((c, i) => fg.addColorStop(i / 5, c)); ctx.globalAlpha = 0.22 + Math.sin(t * 8) * 0.06; ctx.fillStyle = fg; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+  // 가운데 장식(나무·기둥)
+  if (th.deco.length) {
+    const gap = 520, o2 = (G.cam * 0.55) % gap, base = Math.floor(G.cam * 0.55 / gap);
+    ctx.globalAlpha = 0.85;
+    for (let i = -1; i < W / gap + 2; i++) spr(th.deco[Math.abs(base + i) % th.deco.length], i * gap - o2 + 200, GY + 6, 170 + (Math.abs(base + i) % 3) * 30);
+    ctx.globalAlpha = 1;
+  }
+  // 바닥
+  ctx.fillStyle = th.soil; ctx.fillRect(-10, GY + 26, W + 20, H - GY);
+  const ga = ATLAS[th.ground], gh = 96, gw = ga[2] * gh / ga[3] - 6, goff = G.cam % gw;
+  for (let x = -goff - gw; x < W + gw; x += gw) spr(th.ground, x + gw / 2, GY - th.top * gh + gh, gh);
+  ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(-10, GY + 60, W + 20, H - GY);
+
+  // 물체
+  for (const o of G.objs) {
+    const sx = o.x - G.cam, oy = GY - o.up;
+    if (sx < -200 || sx > W + 240) continue;
+    if (o.k === 'jelly') spr(fever ? 'j40' : th.jelly[Math.abs(Math.round(o.x / 48)) % th.jelly.length], sx, oy + Math.sin(t * 5 + o.x * 0.02) * 3, 34);
+    else if (o.k === 'coin') spr('j21', sx, oy + Math.sin(t * 5 + o.x * 0.02) * 3, 34, { sx: Math.abs(Math.cos(t * 4 + o.x * 0.01)) * 0.7 + 0.3 });
+    else if (o.k === 'star') spr('j16', sx, oy + Math.sin(t * 5 + o.x * 0.02) * 4, 40, { rot: Math.sin(t * 3 + o.x) * 0.2 });
+    else if (o.k === 'item') { ctx.globalAlpha = 0.35; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sx, oy - 26, 34 + Math.sin(t * 6) * 4, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1; spr(ITEM_SPR[o.it], sx, oy + Math.sin(t * 4) * 5, 52); }
+    else if (o.k === 'obs') spr(o.s, sx, oy + 8, o.h, o.fly ? { rot: t * 12 } : null);
+    else if (o.k === 'hang') {
+      if (!o.fly) { ctx.strokeStyle = '#6b4a2b'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(sx, -10); ctx.lineTo(sx, oy - o.h + 10); ctx.stroke(); }
+      spr(o.s, sx, oy, o.h, o.fly ? { rot: t * 12 } : null);
+    }
+    else if (o.k === 'plat') { const hh = 100; spr(th.plat, sx, oy - th.ptop * hh + hh, hh, { sx: o.w / (sprW(th.plat, hh) * 0.86) }); }
+    else if (o.k === 'pad') spr('m21', sx, GY + 6, o.used ? 46 : 62);
+    else if (o.k === 'portal') { spr('m24', sx, GY + 8, 210); }
+  }
+  if (G.goal) { const sx = G.goal.x - G.cam; if (sx < W + 300) { spr('m23', sx, GY + 8, 250); spr('m22', sx + 120, GY + 6, 110); } }
+
+  // 플레이어
+  drawPlayer(p, t, fever);
+
+  // 입자
+  for (const q of G.parts) {
+    const k = 1 - q.t / q.life; ctx.globalAlpha = Math.max(0, k);
+    if (q.txt) { ctx.font = '900 ' + q.s + 'px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(20,30,60,.85)'; ctx.strokeText(q.txt, q.x, q.y); ctx.fillStyle = q.c; ctx.fillText(q.txt, q.x, q.y); }
+    else { ctx.fillStyle = q.c; ctx.beginPath(); ctx.arc(q.x, q.y, q.s * k, 0, 6.3); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+  if (G.phase === 'ask') { ctx.fillStyle = 'rgba(20,28,60,.28)'; ctx.fillRect(-10, -10, W + 20, H + 20); drawPlayer(p, t, fever); }
+  if (G.flash > 0) { ctx.globalAlpha = Math.min(0.8, G.flash * 1.6); ctx.fillStyle = '#fff'; ctx.fillRect(-10, -10, W + 20, H + 20); ctx.globalAlpha = 1; }
+}
+
+function drawPlayer(p, t, fever) {
+  const cos = G.o.cos || {}, x = PX + p.ox, y = p.y, big = G.giantT > 0 ? 1 + Math.min(1, G.giantT * 3, (G.o.job.v - G.giantT) * 4) * 0.8 : 1, hh = 104 * big;
+  // 달리기 8컷: 달린 거리에 맞춰 넘긴다(슬로모션이면 천천히). 공중에서는 발을 뻗은 컷에 멈춘다
+  const fr = G.o.run ? G.o.run + 'f' + ((!p.ground || G.leap) ? 3 : 1 + Math.floor(G.cam / 26) % 8) : null;
+  const body = fr || G.o.ch;
+  const air = !p.ground || G.leap, bob = air ? 0 : Math.sin(t * 15) * 3;
+  if (cos.aura) { ctx.globalAlpha = 0.75 + Math.sin(t * 6) * 0.2; spr(cos.aura, x, y + 10, cos.aura === 'k32' ? 70 : 34); ctx.globalAlpha = 1; }
+  if (cos.pet) spr(cos.pet, x - 78, p.pety + 4 - Math.abs(Math.sin(t * 9)) * 10, 52);
+  // 그림자
+  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(x, (p.on ? GY - p.on.up : GY) + 8, 30, 8, 0, 0, 6.3); ctx.fill();
+  if (G.dashT > 0 || fever) for (let i = 1; i <= 3; i++) spr(body, x - i * 26, y + 4, hh, { alpha: 0.22 - i * 0.05 });
+  if (G.inv > 0 && !fever && G.dashT <= 0 && G.phase === 'run' && Math.floor(t * 14) % 2) ctx.globalAlpha = 0.45;
+  let sy = 1, sxs = 1, rot = 0.05, dy = 4 + bob;
+  if (p.slide) { sy = 0.55; sxs = 1.2; rot = -0.12; }
+  else if (p.land > 0) { sy = 0.88; sxs = 1.1; }
+  else if (air) { rot = clamp(p.vy / 2600, -0.3, 0.3); sy = 1.04; }
+  else if (fr) { rot = 0.02; dy = 4; }
+  else { sy = 1 + Math.sin(t * 15) * 0.03; rot = 0.05 + Math.sin(t * 15) * 0.05; }
+  ctx.save(); ctx.translate(x, y + dy); ctx.rotate(rot); ctx.scale(sxs, sy);
+  if (cos.back) spr(cos.back, -8, -hh * 0.22, 74, { alpha: 0.95 });
+  spr(body, 0, 0, hh);
+  if (cos.hat) spr(cos.hat, 2, -hh * 0.74, cos.hat === 'k20' ? 30 : 44, { rot: -0.1 });
+  ctx.restore(); ctx.globalAlpha = 1;
+  if (G.flyT > 0) for (let i = 0; i < 2; i++) part(x - 30 + rnd(-10, 10), y - 30 + rnd(-20, 20), -120, rnd(-20, 20), 0.5, pick(RAINBOW), 5);
+  if (G.shields > 0) { ctx.strokeStyle = 'rgba(145,167,255,.9)'; ctx.lineWidth = 4; ctx.fillStyle = 'rgba(145,167,255,.18)'; ctx.beginPath(); ctx.arc(x, y - 46, 66 + Math.sin(t * 5) * 3, 0, 6.3); ctx.fill(); ctx.stroke(); }
+}

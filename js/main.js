@@ -1,0 +1,353 @@
+// 화면 흐름: boot → (login) → lobby ⇄ page(단원·뽑기·캐릭터·강화·옷장·미션·랭킹) → run → result → lobby
+import { ATLAS, AW, AH } from './atlas.js';
+import { CHARS, CHAR, JOBS, face, RAR, SKILLS, skillVal, STARTERS, MAX_LV, lvCost, GACHA, UPS, upCost, MAX_UP, COSTUMES, COS, SLOTS, THEMES, PASS_OK, CONTINUE_COST } from './data.js';
+import { S, load, save, give, pay, attend, addChar, rollGacha, missionState, missionDot, rollDay } from './store.js';
+import { loadEngine, units, drill, pretty } from './engine.js';
+import { HUB, connect, login, hasPin, logout, balance, earnPass } from './hub.js';
+import { atlasReady, startRun, stopRun, pauseRun, bindControls } from './run.js';
+import { rankOn, postScore, topScores } from './rank.js';
+import { sfx, unlock, setSound } from './sfx.js';
+import { VERSION } from './config.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ───────── 그림 조각(DOM) ─────────
+function sprStyle(name, h, maxW) {
+  const a = ATLAS[name]; if (!a) return '';
+  let s = h / a[3]; if (maxW && a[2] * s > maxW) s = maxW / a[2];
+  return `width:${a[2] * s}px;height:${a[3] * s}px;background-size:${AW * s}px ${AH * s}px;background-position:${-a[0] * s}px ${-a[1] * s}px`;
+}
+const sp = (name, h, maxW, cls = '') => `<i class="spr ${cls}" style="${sprStyle(name, h, maxW)}"></i>`;
+function paint(root = document) {
+  root.querySelectorAll('i[data-s]:not(.spr)').forEach((el) => { el.classList.add('spr'); el.style.cssText += ';' + sprStyle(el.dataset.s, +(el.dataset.h || 44)); });
+}
+// 의상을 입힌 캐릭터
+function heroHTML(ch, on, h) {
+  const k = h / 104;
+  return `<div class="heroBox" style="height:${h}px;width:${h}px">
+    ${on.aura ? `<span class="hx aura">${sp(on.aura, (on.aura === 'k32' ? 70 : 34) * k)}</span>` : ''}
+    ${on.pet ? `<span class="hx pet">${sp(on.pet, 52 * k)}</span>` : ''}
+    ${on.back ? `<span class="hx back" style="top:${h * 0.2}px">${sp(on.back, 74 * k)}</span>` : ''}
+    <span class="hx body">${sp(face(ch), h)}</span>
+    ${on.hat ? `<span class="hx hat" style="top:${-h * 0.14}px">${sp(on.hat, (on.hat === 'k20' ? 30 : 44) * k)}</span>` : ''}
+  </div>`;
+}
+
+// ───────── 공통 ─────────
+function show(id) { document.querySelectorAll('.scr').forEach((s) => s.classList.toggle('on', s.id === id)); }
+let toastT = 0;
+function toast(msg, ms = 2200) { const t = $('toast'); t.innerHTML = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
+function modal(html) { $('modalBody').innerHTML = html; $('modal').hidden = false; paint($('modal')); return $('modalBody'); }
+function closeModal() { $('modal').hidden = true; $('modalBody').innerHTML = ''; }
+const rewardText = (r) => [r.coins ? `🪙 ${r.coins}` : '', r.gems ? `💎 ${r.gems}` : ''].filter(Boolean).join(' · ');
+function top() {
+  for (const id of ['coins', 'coins2']) $(id).textContent = S.coins.toLocaleString();
+  for (const id of ['gems', 'gems2']) $(id).textContent = S.gems.toLocaleString();
+  const b = balance(); $('mklChip').hidden = b == null; if (b != null) $('mkl').textContent = b;
+  $('dotMission').hidden = !missionDot(); $('dotGacha').hidden = S.day.free;
+  $('snd').textContent = S.sound ? '🔊' : '🔇';
+}
+const curChar = () => CHAR[S.cur] || CHAR[Object.keys(S.chars)[0]];
+
+// ───────── 시작 ─────────
+async function boot() {
+  $('bootRetry').hidden = true; $('bootMsg').textContent = '그림을 불러오는 중…';
+  paint();
+  await atlasReady;
+  try { $('bootMsg').textContent = '문제를 준비하는 중…'; await loadEngine(); }
+  catch (e) { $('bootMsg').textContent = '문제 엔진에 연결이 안 돼요. 인터넷을 확인해 주세요.'; $('bootRetry').hidden = false; return; }
+  $('bootMsg').textContent = '우리 반을 찾는 중…';
+  await connect();
+  if (HUB.hub && !HUB.sid) return showLogin();
+  enterGame();
+}
+$('bootRetry').onclick = boot;
+
+function showLogin() {
+  show('login'); $('lgPin').hidden = true; $('lgList').hidden = false;
+  $('lgList').innerHTML = HUB.roster.map((r) => `<button data-sid="${esc(r.sid)}"><b>${r.no}</b>${esc(r.name)}</button>`).join('') || '<p>아직 학급 명단이 없어요.</p>';
+  let pickSid = null;
+  $('lgList').onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    unlock(); sfx.tap(); pickSid = b.dataset.sid;
+    const r = HUB.roster.find((x) => x.sid === pickSid);
+    $('lgWho').textContent = r.no + '번 ' + r.name;
+    $('lgAsk').textContent = (await hasPin(pickSid)) ? '체크보드 비밀 숫자 4개' : '처음이에요! 나만의 비밀 숫자 4개를 정해요';
+    $('lgErr').textContent = ''; $('lgIn').value = '';
+    $('lgList').hidden = true; $('lgPin').hidden = false; $('lgIn').focus();
+  };
+  $('lgBack').onclick = () => { $('lgPin').hidden = true; $('lgList').hidden = false; };
+  $('lgGo').onclick = async () => {
+    const pin = $('lgIn').value.trim();
+    if (!/^\d{4}$/.test(pin)) { $('lgErr').textContent = '숫자 4개를 넣어 주세요.'; return; }
+    $('lgGo').disabled = true;
+    const r = await login(pickSid, pin).catch(() => 'wrong');
+    $('lgGo').disabled = false;
+    if (r === true) enterGame();
+    else $('lgErr').textContent = r === 'easy' ? '너무 쉬운 숫자예요. 다른 숫자로 정해요.' : '비밀 숫자가 달라요. 다시 해 볼까요?';
+  };
+  $('lgIn').onkeydown = (e) => { if (e.key === 'Enter') $('lgGo').click(); };
+  $('lgGuest').onclick = () => { unlock(); enterGame(); };
+}
+
+function enterGame() {
+  load(HUB.sid || 'guest');
+  setSound(S.sound);
+  if (!S.grade) S.grade = 'e' + (HUB.grade || 5);
+  if (HUB.hub) HUB.hub.onChange(top);
+  bindControls();
+  if (!Object.keys(S.chars).length) return starter();
+  lobby(true);
+}
+function starter() {
+  show('lobby'); lobbyDraw();
+  const m = modal(`<h2 class="ribbon">함께 달릴 첫 친구를 골라요</h2><div class="cards3">${STARTERS.map((id) => {
+    const c = CHAR[id];
+    return `<button class="card r1" data-id="${id}">${sp(face(id), 110)}<b>${c.name}</b><small><span class="tag job">${JOBS[c.job].name}</span> ${JOBS[c.job].skill}<br>${JOBS[c.job].text}</small></button>`;
+  }).join('')}</div>`);
+  m.onclick = (e) => { const b = e.target.closest('.card'); if (!b) return; unlock(); sfx.rare(); addChar(b.dataset.id); S.cur = b.dataset.id; save(); closeModal(); m.onclick = null; lobby(true); };
+}
+
+// ───────── 로비 ─────────
+function lobbyDraw() {
+  const c = curChar();
+  $('who').textContent = HUB.name ? '🙂 ' + HUB.name : '🙂 손님';
+  $('heroName').textContent = c ? c.name + ' · Lv.' + S.chars[c.id].lv : '';
+  $('hero').innerHTML = c ? heroHTML(c.id, S.cos.on, 190) : '';
+  top();
+}
+function lobby(first) {
+  rollDay(); show('lobby'); lobbyDraw();
+  if (first) {
+    const a = attend();
+    if (a) { modal(`<h2 class="ribbon">출석 ${a.day}일째!</h2><p class="big">${rewardText(a.reward)}</p><p>7일 연속이면 💎 10개!</p><button class="btn gold" id="mOk">받기</button>`); $('mOk').onclick = () => { sfx.coin(); closeModal(); top(); }; }
+  }
+}
+document.querySelectorAll('.menu').forEach((b) => { b.onclick = () => { unlock(); sfx.tap(); page(b.dataset.go); }; });
+$('go').onclick = () => { unlock(); sfx.tap(); page('stage'); };
+$('pgBack').onclick = () => { sfx.tap(); lobby(); };
+$('snd').onclick = () => { S.sound = !S.sound; setSound(S.sound); save(); top(); unlock(); sfx.tap(); };
+$('who').onclick = () => {
+  if (!HUB.hub) return toast('지금은 손님으로 달리는 중이에요.');
+  modal(`<h2 class="ribbon">${esc(HUB.name || '손님')}</h2><p>다른 친구로 바꿀까요?</p><div class="row"><button class="btn" id="mNo">아니요</button><button class="btn gold" id="mYes">${HUB.sid ? '로그아웃' : '로그인'}</button></div><p class="ver">v${VERSION}</p>`);
+  $('mNo').onclick = closeModal;
+  $('mYes').onclick = async () => { closeModal(); await logout(); showLogin(); };
+};
+
+// ───────── 공통 창 ─────────
+const PAGES = { stage: ['어디를 달릴까?', pgStage], gacha: ['캡슐 뽑기', pgGacha], chars: ['캐릭터', pgChars], upgrade: ['강화', pgUpgrade], closet: ['옷장', pgCloset], mission: ['오늘의 미션', pgMission], rank: ['이번 주 랭킹', pgRank] };
+let pageNow = '';
+function page(name) {
+  pageNow = name; show('page');
+  $('pgTitle').textContent = PAGES[name][0];
+  const body = $('pgBody'); body.onclick = null; body.innerHTML = '';
+  PAGES[name][1](body); paint(body); top();
+}
+const repaint = () => page(pageNow);
+
+// 단원 고르기
+async function pgStage(body) {
+  body.innerHTML = `<div class="tabs">${[1, 2, 3, 4, 5, 6].map((g) => `<button class="${S.grade === 'e' + g ? 'on' : ''}" data-g="e${g}">${g}학년</button>`).join('')}</div><div id="stList" class="stages"><p>불러오는 중…</p></div>`;
+  body.onclick = (e) => {
+    const t = e.target.closest('[data-g]'); if (t) { S.grade = t.dataset.g; save(); sfx.tap(); return repaint(); }
+    const u = e.target.closest('[data-u]'); if (u) { sfx.tap(); play(JSON.parse(u.dataset.u)); }
+  };
+  let list = [];
+  try { list = await units(S.grade); } catch (e) { $('stList').innerHTML = '<p>단원을 불러오지 못했어요.</p>'; return; }
+  if (pageNow !== 'stage' || !$('stList')) return;
+  let html = '', term = 0;
+  list.forEach((u, i) => {
+    if (u.term !== term) { term = u.term; html += `<h3>${esc(u.termName)}</h3>`; }
+    const st = S.stages[u.id] || {}, th = THEMES[i % THEMES.length];
+    html += `<button class="stageCard" data-u='${esc(JSON.stringify({ id: u.id, title: u.title, th: i % THEMES.length }))}'>
+      ${sp(th.bg, 64, 0, 'thumb')}<span class="t"><b>${esc(u.title)}</b><small>${th.name}${st.best ? ' · 최고 ' + st.best.toLocaleString() : ''}</small></span>
+      <span class="stars">${[1, 2, 3].map((n) => `<i class="${(st.stars || 0) >= n ? 'on' : ''}">★</i>`).join('')}</span>${st.pass ? '<em class="pass">통과</em>' : ''}</button>`;
+  });
+  $('stList').innerHTML = html || '<p>이 학년은 아직 달릴 단원이 없어요.</p>';
+}
+
+// 뽑기
+function pgGacha(body) {
+  const have = Object.keys(S.chars).length;
+  body.innerHTML = `<p class="center">모은 친구 <b>${have}</b> / ${CHARS.length} · 이미 있는 친구가 나오면 <b>조각</b>이 되어 레벨을 올릴 수 있어요.</p><div class="cards3">${Object.entries(GACHA).map(([k, g]) => `
+    <div class="card gach ${k}">${sp(g.icon, 90)}<b>${g.name}</b>
+      <small>${Object.entries(g.rate).map(([r, v]) => `<span style="color:${RAR[r].color}">${RAR[r].name} ${v}%</span>`).join(' · ')}</small>
+      <div class="row">${k === 'coin' && !S.day.free ? `<button class="btn gold" data-k="${k}" data-n="0">오늘의 무료!</button>` : `<button class="btn gold" data-k="${k}" data-n="1">1번 · ${g.cur === 'coins' ? '🪙' : '💎'}${g.cost}</button>`}
+      <button class="btn" data-k="${k}" data-n="10">10번 · ${g.cur === 'coins' ? '🪙' : '💎'}${g.cost * 10}</button></div></div>`).join('')}</div>`;
+  body.onclick = (e) => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    const g = GACHA[b.dataset.k], n = +b.dataset.n;
+    if (n === 0) S.day.free = true;
+    else if (!pay(g.cur, g.cost * n)) { sfx.hmm(); return toast(g.cur === 'coins' ? '코인이 모자라요. 달려서 모아 봐요!' : '보석이 모자라요. 별과 미션으로 모아 봐요!'); }
+    const got = []; for (let i = 0; i < Math.max(1, n); i++) got.push(rollGacha(b.dataset.k));
+    save(); reveal(got);
+  };
+}
+function reveal(got) {
+  sfx.roll();
+  const m = modal(`<div class="capsule">${sp('j46', 120)}</div><p class="center">두근두근…</p>`);
+  setTimeout(() => {
+    const best = Math.max(...got.map((g) => g.ch.rar));
+    best >= 3 ? sfx.rare() : sfx.ok();
+    m.innerHTML = `<h2 class="ribbon">${got.length > 1 ? '친구들이 왔어요!' : RAR[got[0].ch.rar].name + ' 친구!'}</h2><div class="reveal n${got.length}">${got.map((g, i) => `
+      <div class="card r${g.ch.rar}" style="animation-delay:${i * 0.08}s">${sp(face(g.ch.id), got.length > 1 ? 64 : 150)}<b>${g.ch.name}</b>
+      <small>${g.isNew ? '<span class="new">NEW</span>' : '조각 +' + g.shards}</small></div>`).join('')}</div><button class="btn gold" id="mOk">좋아!</button>`;
+    $('mOk').onclick = () => { closeModal(); repaint(); };
+  }, 900);
+}
+
+// 캐릭터
+function pgChars(body) {
+  body.innerHTML = `<div class="grid chars">${CHARS.map((c) => { const o = S.chars[c.id]; return `<button class="card r${c.rar} ${o ? '' : 'lock'} ${S.cur === c.id ? 'cur' : ''}" data-id="${c.id}">${sp(face(c.id), 70)}<b>${o ? c.name : '???'}</b><small>${JOBS[c.job].name} · ${o ? 'Lv.' + o.lv : RAR[c.rar].name}</small></button>`; }).join('')}</div>`;
+  body.onclick = (e) => { const b = e.target.closest('[data-id]'); if (b) { sfx.tap(); charInfo(b.dataset.id); } };
+}
+function charInfo(id) {
+  const c = CHAR[id], o = S.chars[id], sk = SKILLS[c.skill];
+  if (!o) { modal(`<h2 class="ribbon">${RAR[c.rar].name} 친구</h2><div class="lockBig">${sp(face(id), 150)}</div><p><span class="tag job">${JOBS[c.job].name}</span> ${JOBS[c.job].skill}</p><p>뽑기에서 만날 수 있어요.</p><button class="btn gold" id="mOk">확인</button>`); $('mOk').onclick = closeModal; return; }
+  const cost = lvCost(o.lv), max = o.lv >= MAX_LV;
+  modal(`<h2 class="ribbon" style="--rb:${RAR[c.rar].color}">${c.name}</h2>${sp(face(id), 150)}
+    <p><span class="tag" style="background:${RAR[c.rar].color}">${RAR[c.rar].name}</span> <span class="tag job">${JOBS[c.job].name}</span> Lv.${o.lv} · 조각 ${o.sh}</p>
+    <div class="skillBox">${sp(JOBS[c.job].icon, 40)}<span><b>특수 스킬 · ${JOBS[c.job].skill}</b><small>${JOBS[c.job].text}</small></span></div>
+    <p><b>${sk.name}</b> · ${sk.text(skillVal(c, o.lv))}${max ? '' : ` → <b>${sk.text(skillVal(c, o.lv + 1))}</b>`}</p>
+    <div class="row"><button class="btn" id="mNo">닫기</button>
+    ${max ? '' : `<button class="btn" id="mUp">레벨 업 · 🪙${cost.coins} + 조각 ${cost.shards}</button>`}
+    ${S.cur === id ? '' : '<button class="btn gold" id="mSel">이 친구로!</button>'}</div>`);
+  $('mNo').onclick = closeModal;
+  if ($('mSel')) $('mSel').onclick = () => { S.cur = id; save(); sfx.ok(); closeModal(); repaint(); };
+  if ($('mUp')) $('mUp').onclick = () => {
+    if (o.sh < cost.shards) { sfx.hmm(); return toast('조각이 모자라요. 뽑기에서 같은 친구를 만나면 생겨요.'); }
+    if (!pay('coins', cost.coins)) { sfx.hmm(); return toast('코인이 모자라요.'); }
+    o.sh -= cost.shards; o.lv++; save(); sfx.rare(); charInfo(id); top();
+  };
+}
+
+// 강화
+function pgUpgrade(body) {
+  body.innerHTML = `<div class="list">${UPS.map((u) => { const l = S.up[u.id], max = l >= MAX_UP; return `<div class="rowCard">${sp(u.icon, 56)}<span class="t"><b>${u.name} <small>Lv.${l}</small></b><small>${u.text(l)}${max ? '' : ' → <b>' + u.text(l + 1) + '</b>'}</small>
+    <span class="pips">${Array.from({ length: MAX_UP }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span></span>
+    ${max ? '<em class="pass">최고</em>' : `<button class="btn gold" data-up="${u.id}">🪙${upCost(l)}</button>`}</div>`; }).join('')}</div>`;
+  body.onclick = (e) => {
+    const b = e.target.closest('[data-up]'); if (!b) return;
+    const id = b.dataset.up;
+    if (!pay('coins', upCost(S.up[id]))) { sfx.hmm(); return toast('코인이 모자라요.'); }
+    S.up[id]++; save(); sfx.item(); repaint();
+  };
+}
+
+// 옷장
+function pgCloset(body) {
+  const c = curChar();
+  body.innerHTML = `<div class="closet"><div class="preview">${heroHTML(c.id, S.cos.on, 200)}</div><div class="shelf">${Object.entries(SLOTS).map(([slot, name]) => `<h3>${name}</h3><div class="grid items">${COSTUMES.filter((k) => k.slot === slot).map((k) => {
+    const own = S.cos.own[k.id], on = S.cos.on[slot] === k.id;
+    return `<button class="card ${on ? 'cur' : ''}" data-k="${k.id}">${sp(k.id, 50, 70)}<b>${k.name}</b><small>${on ? '입는 중' : own ? '입기' : (k.cur === 'coins' ? '🪙' : '💎') + k.cost}</small></button>`;
+  }).join('')}</div>`).join('')}</div></div>`;
+  body.onclick = (e) => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    const k = COS[b.dataset.k];
+    if (!S.cos.own[k.id]) {
+      if (!pay(k.cur, k.cost)) { sfx.hmm(); return toast(k.cur === 'coins' ? '코인이 모자라요.' : '보석이 모자라요.'); }
+      S.cos.own[k.id] = 1; S.cos.on[k.slot] = k.id; sfx.rare();
+    } else if (S.cos.on[k.slot] === k.id) { delete S.cos.on[k.slot]; sfx.tap(); }
+    else { S.cos.on[k.slot] = k.id; sfx.item(); }
+    save(); repaint();
+  };
+}
+
+// 미션
+function pgMission(body) {
+  body.innerHTML = `<div class="list">${missionState().map((m) => `<div class="rowCard"><span class="t"><b>${m.name}</b><span class="prog"><i style="width:${m.now / m.need * 100}%"></i></span><small>${m.now} / ${m.need} · ${rewardText(m.reward)}</small></span>
+    ${m.claimed ? '<em class="pass">받음</em>' : m.done ? `<button class="btn gold" data-m="${m.id}">받기</button>` : ''}</div>`).join('')}</div>
+    <p class="center">출석 ${S.att.streak}일째 · 미션은 날마다 새로 시작해요.</p>`;
+  body.onclick = (e) => {
+    const b = e.target.closest('[data-m]'); if (!b) return;
+    const m = missionState().find((x) => x.id === b.dataset.m); if (!m || !m.done || m.claimed) return;
+    S.day.claimed[m.id] = true; give(m.reward); save(); sfx.coin(); toast(rewardText(m.reward) + ' 받았어요!'); repaint();
+  };
+}
+
+// 랭킹
+async function pgRank(body) {
+  if (!rankOn()) { body.innerHTML = `<p class="center">반 랭킹은 선생님이 연결하면 열려요.</p><p class="center big">내 최고 점수 ${S.stats.best.toLocaleString()}</p>`; return; }
+  body.innerHTML = '<p class="center">불러오는 중…</p>';
+  try {
+    const list = await topScores();
+    if (pageNow !== 'rank') return;
+    body.innerHTML = `<div class="list">${list.map((r, i) => `<div class="rowCard ${r.me ? 'me' : ''}"><b class="no">${i + 1}</b>${sp(face(CHAR[r.c] ? r.c : 'c29'), 44)}<span class="t"><b>${esc(r.n)}</b></span><b>${Number(r.s).toLocaleString()}</b></div>`).join('') || '<p class="center">이번 주 첫 기록의 주인공이 되어 봐요!</p>'}</div>`;
+  } catch (e) { body.innerHTML = '<p class="center">랭킹을 불러오지 못했어요.</p>'; }
+}
+
+// ───────── 달리기 ─────────
+function runStats() {
+  const c = curChar(), lv = S.chars[c.id].lv, v = skillVal(c, lv), is = (k) => (c.skill === k ? v : 0);
+  return {
+    maxHp: 100 + S.up.hp * 6 + is('hp') + is('jump'),
+    magnet: 5 + S.up.magnet * 0.5 + is('magnet'),
+    fever: 6 + S.up.fever * 0.4 + is('fever'),
+    coinMul: 1 + S.up.coin * 0.05 + is('coin') / 100,
+    jellyMul: 1 + S.up.jelly * 0.08 + is('score') / 100,
+    shields: Math.floor(is('shield')), heal: is('heal'), jumps: c.skill === 'jump' ? 3 : 2, revive: is('revive'),
+  };
+}
+let lastUnit = null;
+async function play(unit) {
+  lastUnit = unit;
+  toast('문제를 준비하는 중…', 900);
+  let qs = [];
+  try { const round = S.round[unit.id] || 0; qs = await drill(unit.id, HUB.sid || 'guest', round); S.round[unit.id] = round + 1; save(); }
+  catch (e) { console.warn(e); }
+  if (!qs.length) return toast('이 단원 문제를 불러오지 못했어요.');
+  show('run');
+  const st = runStats();
+  startRun({
+    qs, st, ch: curChar().id, run: curChar().run, job: JOBS[curChar().job], cos: S.cos.on, themeIdx: unit.th || 0, paintSprites: paint,
+    paintIcon: (el, name) => { el.classList.add('spr'); el.style.cssText = sprStyle(name, 44); },
+    canContinue: () => new Promise((res) => {
+      if (S.coins < CONTINUE_COST) return res(false);
+      modal(`<h2 class="ribbon">조금만 더!</h2><p>코인으로 다시 일어나 이어 달릴까요?</p><div class="row"><button class="btn" id="mNo">그만하기</button><button class="btn gold" id="mYes">이어 달리기 · 🪙${CONTINUE_COST}</button></div>`);
+      $('mNo').onclick = () => { closeModal(); res(false); };
+      $('mYes').onclick = () => { pay('coins', CONTINUE_COST); save(); closeModal(); sfx.item(); res(true); };
+    }),
+    onHide: openPause,
+    onEnd: (r) => result(unit, r, st),
+  });
+}
+function openPause() {
+  if (!$('modal').hidden) return;
+  pauseRun(true);
+  modal(`<h2 class="ribbon">잠깐 쉬기</h2><p>왼쪽을 누르면 <b>점프</b>(두 번까지), 오른쪽을 꾹 누르면 <b>슬라이드</b>.<br>가운데 단추가 빛나면 <b>특수 스킬</b>!<br>문제가 나오면 정답 젤리를 톡!</p><div class="row"><button class="btn" id="mNo">그만두기</button><button class="btn gold" id="mYes">계속 달리기</button></div>`);
+  $('mYes').onclick = () => { closeModal(); pauseRun(false); };
+  $('mNo').onclick = () => { closeModal(); stopRun(); lobby(); };
+}
+$('btnPause').onclick = openPause;
+
+async function result(unit, r, st) {
+  const stars = !r.clear ? (r.firstOk >= 5 ? 1 : 0) : r.firstOk >= r.total ? 3 : r.firstOk >= PASS_OK ? 2 : 1;
+  const pass = r.clear && r.firstOk >= PASS_OK;
+  const coins = Math.round((r.coins + r.firstOk * 10 + (r.clear ? 50 : 0)) * st.coinMul);
+  const sg = S.stages[unit.id] || (S.stages[unit.id] = { best: 0, stars: 0, plays: 0 });
+  const newStars = Math.max(0, stars - (sg.stars || 0)), gems = newStars * 2;
+  sg.plays++; sg.best = Math.max(sg.best, r.score); sg.stars = Math.max(sg.stars || 0, stars); if (pass) sg.pass = true;
+  S.coins += coins; S.gems += gems;
+  S.day.ok += r.firstOk; S.day.jelly += r.jellies; S.day.fever += r.fevers; if (pass) S.day.pass++;
+  S.stats.runs++; const newBest = r.score > S.stats.best; S.stats.best = Math.max(S.stats.best, r.score);
+  save();
+  if (rankOn()) postScore(HUB.name || '손님', S.stats.best, S.cur);
+  let mkl = null; if (pass) mkl = await earnPass(unit.id, unit.title);
+  const again = r.log.filter((l) => l && !l.first);
+  show('result');
+  r.clear ? sfx.win() : sfx.hmm();
+  $('resBody').innerHTML = `<h2 class="ribbon">${pass ? '단원 통과!' : r.clear ? '완주 성공!' : '여기까지 달렸어!'}</h2>
+    <div class="resTop">${heroHTML(S.cur, S.cos.on, 120)}<div><div class="stars big">${[1, 2, 3].map((n) => `<i class="${stars >= n ? 'on' : ''}" style="animation-delay:${n * 0.25}s">★</i>`).join('')}</div>
+    <p class="score">${r.score.toLocaleString()}${newBest ? ' <span class="new">최고!</span>' : ''}</p></div></div>
+    <div class="resGrid"><span>한 번에 맞힌 문제<b>${r.firstOk} / ${r.total}</b></span><span>가장 긴 연속 정답<b>${r.maxCombo}</b></span><span>먹은 젤리<b>${r.jellies}</b></span><span>피버 타임<b>${r.fevers}번</b></span></div>
+    <p class="big">🪙 +${coins}${gems ? ' · 💎 +' + gems : ''}${mkl && mkl.got ? ' · 💰 +' + mkl.got + ' MKL' : ''}</p>
+    ${pass ? '' : `<p>한 번에 ${PASS_OK}개를 맞히고 결승선에 닿으면 단원 통과예요.</p>`}
+    ${again.length ? `<div class="again"><h3>다시 보면 좋은 문제</h3>${again.map((l) => `<div class="wq"><span>${l.text}</span><b>→ ${esc(String(l.answer))}</b></div>`).join('')}</div>` : ''}
+    <div class="row"><button class="btn" id="rLobby">로비로</button><button class="btn gold" id="rAgain">새 문제로 한 번 더!</button></div>`;
+  paint($('resBody')); pretty($('resBody').querySelector('.again'));
+  $('rLobby').onclick = () => { sfx.tap(); lobby(); };
+  $('rAgain').onclick = () => { sfx.tap(); play(unit); };
+}
+
+boot();

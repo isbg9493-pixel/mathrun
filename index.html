@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#22406b">
+<title>달려라! 원리 원정대</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=20261217b">
+</head>
+<body>
+
+<!-- 시작 -->
+<section id="boot" class="scr on">
+  <div class="logo"><small>수학 판타지 러너</small>달려라!<br><b>원리 원정대</b></div>
+  <p id="bootMsg">불러오는 중…</p>
+  <button id="bootRetry" class="btn gold" hidden>다시 해 보기</button>
+</section>
+
+<!-- 학급 로그인 -->
+<section id="login" class="scr">
+  <div class="panel">
+    <h2 class="ribbon">누가 달릴까?</h2>
+    <div id="lgList" class="roster"></div>
+    <div id="lgPin" hidden>
+      <p id="lgWho" class="big"></p>
+      <p id="lgAsk">비밀 숫자 4개</p>
+      <input id="lgIn" type="password" inputmode="numeric" maxlength="4" autocomplete="off">
+      <p id="lgErr" class="err"></p>
+      <div class="row"><button id="lgBack" class="btn">뒤로</button><button id="lgGo" class="btn gold">들어가기</button></div>
+    </div>
+    <button id="lgGuest" class="link">손님으로 달리기 (MKL 없음)</button>
+  </div>
+</section>
+
+<!-- 로비 -->
+<section id="lobby" class="scr">
+  <header class="top">
+    <button id="who" class="chip"></button>
+    <span class="grow"></span>
+    <span class="chip cur" id="mklChip" hidden>💰 <b id="mkl">0</b> MKL</span>
+    <span class="chip cur"><i class="ic" data-s="j21" data-h="22"></i><b id="coins">0</b></span>
+    <span class="chip cur"><i class="ic" data-s="j10" data-h="22"></i><b id="gems">0</b></span>
+    <button id="snd" class="chip">🔊</button>
+  </header>
+  <div class="stage">
+    <div class="side left">
+      <button class="menu" data-go="chars"><i class="ic" data-s="u29" data-h="44"></i>캐릭터</button>
+      <button class="menu" data-go="upgrade"><i class="ic" data-s="u08" data-h="44"></i>강화</button>
+      <button class="menu" data-go="closet"><i class="ic" data-s="k01" data-h="40"></i>옷장</button>
+    </div>
+    <div class="hero">
+      <div id="heroName" class="ribbon sm"></div>
+      <div id="hero"></div>
+      <button id="go" class="btn gold huge">달리기!</button>
+    </div>
+    <div class="side right">
+      <button class="menu" data-go="gacha"><i class="ic" data-s="j46" data-h="44"></i>뽑기<em id="dotGacha" class="dot" hidden></em></button>
+      <button class="menu" data-go="mission"><i class="ic" data-s="u05" data-h="44"></i>미션<em id="dotMission" class="dot" hidden></em></button>
+      <button class="menu" data-go="rank"><i class="ic" data-s="u31" data-h="44"></i>랭킹</button>
+    </div>
+  </div>
+</section>
+
+<!-- 공통 창(단원 고르기·뽑기·캐릭터·강화·옷장·미션·랭킹) -->
+<section id="page" class="scr">
+  <header class="top">
+    <button id="pgBack" class="chip">← 로비</button>
+    <h2 id="pgTitle" class="ribbon sm"></h2>
+    <span class="grow"></span>
+    <span class="chip cur"><i class="ic" data-s="j21" data-h="22"></i><b id="coins2">0</b></span>
+    <span class="chip cur"><i class="ic" data-s="j10" data-h="22"></i><b id="gems2">0</b></span>
+  </header>
+  <div id="pgBody" class="body"></div>
+</section>
+
+<!-- 달리기 -->
+<section id="run" class="scr">
+  <canvas id="cv"></canvas>
+  <div id="hud">
+    <div class="hpwrap"><i class="ic" data-s="j26" data-h="30"></i><div class="bar"><div id="hpFill"></div></div></div>
+    <div id="feverBar" class="fever"><span>FEVER</span><div class="bar"><div id="feverFill"></div></div></div>
+    <span class="grow"></span>
+    <span class="chip dark" id="hudItems"></span>
+    <span class="chip dark">문제 <b id="hudQ">0 / 10</b></span>
+    <span class="chip dark"><i class="ic" data-s="j21" data-h="20"></i><b id="hudCoin">0</b></span>
+    <span class="chip dark score"><b id="hudScore">0</b></span>
+    <button id="btnPause" class="chip dark">Ⅱ</button>
+  </div>
+  <div id="qcard">
+    <div id="qdots"></div>
+    <div id="qtext" class="wq"></div>
+    <div id="qvis" class="wq"></div>
+    <div id="qhint"></div>
+  </div>
+  <div id="answers" class="wq"></div>
+  <button id="btnJump" class="pad l">점프</button>
+  <button id="btnSlide" class="pad r">슬라이드</button>
+  <button id="btnSkill" class="skill"><i id="skillFill"></i><i id="skillIcon" class="ic" data-s="u25" data-h="46"></i><span id="skillName">스킬</span></button>
+</section>
+
+<!-- 결과 -->
+<section id="result" class="scr"><div class="panel wide" id="resBody"></div></section>
+
+<div id="modal" hidden><div class="panel" id="modalBody"></div></div>
+<div id="toast"></div>
+
+<script type="module" src="js/main.js?v=20261217b"></script>
+</body>
+</html>
