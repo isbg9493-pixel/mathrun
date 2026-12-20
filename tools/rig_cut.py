@@ -9,6 +9,8 @@ from scipy import ndimage as ndi
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SC = 0.45                     # 시트 1752px → 게임 그림 배율
 TARGET_PAGE = 2048
+EYE_FIX = {'36': 0.6}   # 눈을 못 찾는 그림(까마귀: 보라색 눈, 반짝이 없음)
+SHX = 0.62   # 몸통 그림에서 눈 아래에 올 가로 자리(앞 어깨 쪽)
 TN = 0.12   # 몸통 목: 어깨선(sh)과 몸통 위 12% 중 낮은 곳 — 머리의 잘린 목이 몸통의 목 밑동을 덮도록
 BACK = {'16'}   # 꼬리 자리에 '등 가시'가 그려진 시트(고슴도치) → 꼬리 대신 몸통 등에 붙인다   # 머리 목뼈 가로 위치(머리 폭 비율)·턱에서 올림·몸통 목 높이
 
@@ -145,6 +147,27 @@ def bbox_alpha(a):
 def rowmid(a, y):
     r = np.nonzero(a[int(y), :, 3] > 128)[0]; return (r.min() + r.max()) / 2 if len(r) else a.shape[1] / 2
 
+def find_eye(hd):
+    """머리 그림에서 눈 = 어두운 눈동자 안의 작은 하얀 반짝이(2026-12-20). 못 찾으면 None"""
+    # 눈 = 하얀 반짝이(작고 아주 밝음)가 어두운 눈동자 안에 있는 곳
+    al=hd[...,3]>128; h,w=al.shape
+    L=cv2.cvtColor(np.ascontiguousarray(hd[...,:3]),cv2.COLOR_BGR2LAB)[...,0].astype(int)
+    white=(L>225)&al
+    lb,n=ndi.label(white); best=None
+    for i,sl in enumerate(ndi.find_objects(lb),1):
+        m=lb[sl]==i; a=m.sum(); ys,xs=sl
+        if a<w*h*0.00008 or a>w*h*0.004: continue
+        cx=(xs.start+xs.stop)/2; cy=(ys.start+ys.stop)/2
+        if not(0.35*w<cx<0.92*w and 0.2*h<cy<0.8*h): continue
+        r=int(max(ys.stop-ys.start,xs.stop-xs.start)*1.6)+4
+        y0,y1,x0,x1=max(0,int(cy)-r),min(h,int(cy)+r),max(0,int(cx)-r),min(w,int(cx)+r)
+        reg=L[y0:y1,x0:x1]; ok=al[y0:y1,x0:x1]&(reg<=225)
+        if ok.sum()<20: continue
+        darkfrac=(reg[ok]<90).mean()
+        sc=darkfrac*np.sqrt(a)
+        if darkfrac>0.35 and (best is None or sc>best[0]): best=(sc,cx,cy)
+    return best
+
 def head_neck(hd):
     """머리 그림의 '잘린 목' 자리 = 아래 가장자리가 평평하게 잘린 가장 긴 구간의 가운데(2026-12-20).
     시트 머리는 목 밑동이 수평으로 잘려 있다(토끼·스라소니·늑대·펭귄 모두). 가장 낮은 점(뒷머리 털·갈기)이나
@@ -194,11 +217,16 @@ def torso_neck(to):
         y += 1
     return (cx, max(y, ty + h * 0.08))
 
-def rig_points(P):
+def rig_points(P, no_now=''):
     """부위마다 관절(pivot)·끝(tip)·붙는 자리(at, 부모 그림 좌표) — 시트 좌표(배율 전)"""
     R = {}
     hd = P['head']; h, w = hd.shape[:2]
-    R['head'] = dict(pivot=head_neck(hd))
+    # 머리 가로 자리 = 눈(2026-12-20, 광호 제안): 눈이 앞 어깨 바로 위에 오게 세운다. 목 자리(잘린 목)는 높이만 씀.
+    # 잘린 목 가로로만 맞추면 갈기·불꽃(불사조)·주둥이(얼룩말) 모양에 따라 머리가 앞뒤로 쏠려 보였다
+    nk = head_neck(hd); e = find_eye(hd); ex = e[1] / w if e else None
+    if no_now in EYE_FIX: ex = EYE_FIX[no_now]
+    if ex is None or not (0.4 <= ex <= 0.82): ex = 0.72      # 못 찾았거나 코·입을 잘못 잡았으면 보통 눈 자리
+    R['head'] = dict(pivot=(w * ex, nk[1]))
     to = P['torso']; h, w = to.shape[:2]
     ty = np.nonzero(to[..., 3].max(1) > 128)[0][0]
     # 몸통 쪽 목: 몸통 그림 맨 위(목 밑동) 가운데에서 조금 아래 — 턱이 어깨선 바로 위에 오도록
@@ -206,6 +234,7 @@ def rig_points(P):
     # 해서, 턱을 어깨선에 맞춘다(토끼는 옷깃 구멍이 보여 머리가 떠 보였다). 적어도 TN 만큼은 내림
     wid = (to[..., 3] > 128).sum(1); sh = int(np.nonzero(wid >= wid.max() * 0.75)[0][0])
     neck = torso_neck(to) or (rowmid(to, ty + h * 0.06), max(ty + h * TN, sh))
+    neck = (w * SHX, neck[1])   # 눈이 닿을 가로 자리 = 앞 어깨 쪽
     R['torso'] = dict(pivot=(rowmid(to, h * 0.9), h * 0.9), neck=neck, shF=(w * 0.68, h * 0.3), shB=(w * 0.32, h * 0.33))
     pe = P['pelvis']; h, w = pe.shape[:2]
     R['pelvis'] = dict(pivot=(w * 0.5, h * 0.2), torso=(w * 0.5, h * 0.17), hipF=(w * 0.6, h * 0.58), hipB=(w * 0.38, h * 0.58), tail=(w * 0.12, h * 0.38))
@@ -259,7 +288,7 @@ if __name__ == '__main__':
         if miss: print(id_, '빠진 부위', miss)
         th, ca, hip, knee, ank = split_leg(P['fleg']); P['fthigh'], P['fcalf'] = th, ca
         bth, bca, bhip, bknee, bank = split_leg(P['bleg']); P['bthigh'], P['bcalf'] = bth, bca
-        R = rig_points(P)
+        R = rig_points(P, no)
         R['fthigh'] = dict(pivot=hip, tip=knee); R['fcalf'] = dict(pivot=knee, tip=ank)
         R['bthigh'] = dict(pivot=bhip, tip=bknee); R['bcalf'] = dict(pivot=bknee, tip=bank)
         del P['fleg'], P['bleg']
