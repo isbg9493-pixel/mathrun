@@ -180,11 +180,19 @@ export const petVal = (p, lv) => Math.round((p.base + p.per * (lv - 1)) * 10) / 
 // 옷장(의상)은 2026-12-17 에 없앴다 — 관절 친구는 부위가 움직여 모자·망토를 맞춰 붙일 수 없어서. 예전에 산 옷은 보석으로 돌려준다(store.js)
 
 // 맵 테마 — top: 바닥 그림에서 발이 닿는 높이(그림 위에서부터 비율)
+// 스테이지 배경(테마). 단원 차례대로 돌아가며 쓴다. bg = 그림 배경(작은 그림 4장 + 2장), far = 코드로 그리는 먼 풍경
+// (hills·mountains 의 layers = [색, 땅에서 높이, 굴곡, 파장, 따라 움직이는 빠르기] — 먼 것부터), sun = 해·달, clouds, fx = 날리는 것
 export const THEMES = [
-  { id: 'forest',  name: '속삭이는 숲',   bg: 'm28', ground: 'm10', top: 0.38, plat: 'm05', ptop: 0.42, jelly: ['j01', 'j04', 'j23'], deco: ['m25'], sky: ['#bfe9d6', '#6fbf9a'], soil: '#6b4226', tint: '#2f7d5b' },
-  { id: 'candy',   name: '달콤 구름 나라', bg: 'm30', ground: 'm03', top: 0.47, plat: 'm14', ptop: 0.42, jelly: ['j02', 'j33', 'j35'], deco: [], sky: ['#ffd9ec', '#f7a8d0'], soil: '#e88bb5', tint: '#d95f9c' },
-  { id: 'lava',    name: '용암 동굴',     bg: 'm29', ground: 'm11', top: 0.2, plat: 'm02', ptop: 0.42, jelly: ['j58', 'j20', 'j18'], deco: ['m26', 'm27'], sky: ['#5a2418', '#c7481f'], soil: '#4a3a33', tint: '#a3341a' },
-  { id: 'crystal', name: '수정 동굴',     bg: 'm31', ground: 'm13', top: 0.47, plat: 'm14', ptop: 0.42, jelly: ['j05', 'j10', 'j42'], deco: [], sky: ['#2a2f6b', '#5b63c9'], soil: '#3d86c9', tint: '#4b54b8' },
+  { id: 'forest',  name: '속삭이는 숲',   bg: 'm28', ground: 'm10', top: 0.38, plat: 'm05', ptop: 0.42, jelly: ['j01', 'j04', 'j23'], deco: ['m25'], sky: ['#bfe9d6', '#6fbf9a'], soil: '#6b4226', tint: '#2f7d5b', fx: 'leaves' },
+  { id: 'meadow',  name: '햇살 들판',     bg: 'm18', ground: 'm01', top: 0.45, plat: 'm05', ptop: 0.42, jelly: ['j02', 'j05', 'j23'], deco: ['m25'], sky: ['#8fd0ff', '#e3f4ff'], soil: '#6b4226', tint: '#3a9bdc', clouds: true, sun: { x: 0.8, y: 0.16, r: 38, c: '#fff6bf', glow: 'rgba(255,240,170,.6)' }, fx: 'petals' },
+  { id: 'candy',   name: '달콤 구름 나라', bg: 'm30', ground: 'm03', top: 0.47, plat: 'm14', ptop: 0.42, jelly: ['j02', 'j33', 'j35'], deco: [], sky: ['#ffd9ec', '#f7a8d0'], soil: '#e88bb5', tint: '#d95f9c', clouds: true },
+  { id: 'sea',     name: '조개 바닷가',   far: { type: 'sea', h: 150, c: ['#3fa9e6', '#7fd6f5', '#5e9e6e'] }, ground: 'm01', top: 0.45, plat: 'm05', ptop: 0.42, jelly: ['j05', 'j10', 'j42'], deco: [], sky: ['#6ec8ff', '#d6f2ff'], soil: '#d9b27c', tint: '#1c7ed6', clouds: true, sun: { x: 0.18, y: 0.18, r: 34, c: '#fff9db', glow: 'rgba(255,245,200,.55)' }, fx: 'bubbles' },
+  { id: 'lava',    name: '용암 동굴',     bg: 'm29', ground: 'm11', top: 0.2, plat: 'm02', ptop: 0.42, jelly: ['j58', 'j20', 'j18'], deco: ['m26', 'm27'], sky: ['#5a2418', '#c7481f'], soil: '#4a3a33', tint: '#a3341a', fx: 'embers' },
+  { id: 'cliff',   name: '하늘 절벽',     bg: 'm19', ground: 'm01', top: 0.45, plat: 'm14', ptop: 0.42, jelly: ['j01', 'j33', 'j05'], deco: [], sky: ['#9ccfff', '#eaf6ff'], soil: '#5c4033', tint: '#4c6ef5', clouds: true },
+  { id: 'ruins',   name: '노을 유적',     far: { type: 'hills', layers: [['#c76b7a', 150, 40, 260, 0.05], ['#9c4f6b', 95, 34, 180, 0.12], ['#6e3a5c', 48, 26, 120, 0.22]] }, ground: 'm02', top: 0.42, plat: 'm05', ptop: 0.42, jelly: ['j04', 'j23', 'j02'], deco: ['m26', 'm27'], sky: ['#ffcf8a', '#ff7c93'], soil: '#5b4a45', tint: '#e8590c', sun: { x: 0.7, y: 0.42, r: 54, c: '#ffe8a3', glow: 'rgba(255,200,120,.7)' }, fx: 'leaves' },
+  { id: 'crystal', name: '수정 동굴',     bg: 'm31', ground: 'm13', top: 0.47, plat: 'm14', ptop: 0.42, jelly: ['j05', 'j10', 'j42'], deco: [], sky: ['#2a2f6b', '#5b63c9'], soil: '#3d86c9', tint: '#4b54b8', fx: 'stars' },
+  { id: 'snow',    name: '눈꽃 산',       far: { type: 'mountains', caps: '#ffffff', layers: [['#9fb8d9', 160, 120, 210, 0.04], ['#7d9cc7', 90, 70, 150, 0.1], ['#d7e6f5', 30, 22, 110, 0.2]] }, ground: 'm13', top: 0.47, plat: 'm14', ptop: 0.42, jelly: ['j02', 'j58', 'j04'], deco: [], sky: ['#b9dcff', '#f3f9ff'], soil: '#7fb3e0', tint: '#339af0', clouds: true, fx: 'snow' },
+  { id: 'night',   name: '별빛 밤 숲',     far: { type: 'mountains', layers: [['#2c2f6e', 150, 90, 230, 0.04], ['#1f2257', 90, 60, 160, 0.1], ['#151a40', 40, 30, 110, 0.2]] }, ground: 'm10', top: 0.38, plat: 'm05', ptop: 0.42, jelly: ['j02', 'j23', 'j58'], deco: ['m25'], sky: ['#0b1d4d', '#3e3a8c'], soil: '#3a2a1f', tint: '#5f3dc4', sun: { x: 0.82, y: 0.18, r: 30, c: '#fff8db', glow: 'rgba(255,250,220,.35)', moon: 1 }, fx: 'stars' },
 ];
 
 // 오늘의 미션 (날마다 처음부터)

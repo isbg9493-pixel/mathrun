@@ -217,7 +217,7 @@ async function pgStage(body) {
     if (u.term !== term) { term = u.term; html += `<h3>${esc(u.termName)}</h3>`; }
     const st = S.stages[u.id] || {}, th = THEMES[i % THEMES.length], vil = villageOf(i), F = FAMS[vil];
     html += `<button class="stageCard" data-u='${esc(JSON.stringify({ id: u.id, title: u.title, th: i % THEMES.length, vil }))}'>
-      ${sp(th.bg, 62, 92, 'thumb')}<span class="t"><small class="vil" style="--fc:${F.color}">${F.icon} ${F.short} 원정 · 통과하면 ${tixIco(vil)}</small><b>${esc(u.title)}</b>
+      ${th.bg ? sp(th.bg, 62, 92, 'thumb') : `<i class="thumb skyth" style="background:linear-gradient(${th.sky[0]},${th.sky[1]})">${({ sea: '🏖️', ruins: '🏛️', snow: '🏔️', night: '🌙' })[th.id] || '🌄'}</i>`}<span class="t"><small class="vil" style="--fc:${F.color}">${F.icon} ${F.short} 원정 · 통과하면 ${tixIco(vil)}</small><b>${esc(u.title)}</b>
       <span class="stars">${[1, 2, 3].map((n) => `<i class="${(st.stars || 0) >= n ? 'on' : ''}">★</i>`).join('')}<small>${st.best ? '최고 ' + st.best.toLocaleString() : th.name}</small></span></span>${st.pass ? '<em class="pass">통과</em>' : ''}${practiceOf(u.id) ? '<em class="pass prac-tag">연습</em>' : ''}</button>`;
   });
   $('stList').innerHTML = html || '<p>이 학년은 아직 달릴 단원이 없어요.</p>';

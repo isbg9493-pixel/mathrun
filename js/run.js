@@ -33,6 +33,33 @@ function fit() {
 }
 
 // ───────── 그리기 도우미 ─────────
+// 테두리 두른 그림(2026-12-20): 젤리·코인·별이 배경과 섞여 안 보였다 → 그림 둘레에 진한 잉크 선 + 하얀 선을 두른
+// 그림을 한 번 만들어 두고(이름·크기마다) 그걸 그린다. 매 프레임 테두리를 새로 그리지 않아 가볍다
+const OUT = {};
+function outlined(name, h) {
+  const key = name + '|' + h; if (OUT[key]) return OUT[key];
+  const a = ATLAS[name]; if (!a) return null;
+  const K = 2, s = h / a[3], w = a[2] * s, pad = 6, cw = Math.ceil((w + pad * 2) * K), ch = Math.ceil((h + pad * 2) * K);
+  const base = document.createElement('canvas'); base.width = cw; base.height = ch;
+  const bx = base.getContext('2d'); bx.drawImage(IMGS[a[4] || 0], a[0], a[1], a[2], a[3], pad * K, pad * K, w * K, h * K);
+  const tint = (col) => { const c = document.createElement('canvas'); c.width = cw; c.height = ch; const x = c.getContext('2d'); x.drawImage(base, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, cw, ch); return c; };
+  const ink = tint('#2b1747'), wh = tint('#ffffff');
+  const out = document.createElement('canvas'); out.width = cw; out.height = ch; const ox = out.getContext('2d');
+  const ring = (c, r) => { for (let i = 0; i < 16; i++) { const t = i / 16 * Math.PI * 2; ox.drawImage(c, Math.cos(t) * r * K, Math.sin(t) * r * K); } };
+  ox.globalAlpha = 0.35; ring(wh, 5.5);   // 바깥 은은한 빛
+  ox.globalAlpha = 1; ring(ink, 3.6);      // 잉크 테두리
+  ring(wh, 2);                             // 하얀 테두리
+  ox.drawImage(base, 0, 0);
+  return (OUT[key] = { cv: out, w: w + pad * 2, h: h + pad * 2, pad });
+}
+// spr 과 같은 자리(가운데 아래 기준)에 테두리 그림을 그림
+function sprO(name, x, y, h, o) {
+  const q = outlined(name, h); if (!q) return spr(name, x, y, h, o);
+  ctx.save(); ctx.translate(x, y);
+  if (o && o.rot) ctx.rotate(o.rot);
+  if (o) ctx.scale(o.sx || 1, o.sy || 1);
+  ctx.drawImage(q.cv, -q.w / 2, -h - q.pad, q.w, q.h); ctx.restore();
+}
 // 가운데 아래(x, y)가 기준. h = 그릴 높이
 function spr(name, x, y, h, o) {
   const a = ATLAS[name]; if (!a) return 0;
@@ -479,6 +506,78 @@ function hud() {
 }
 
 // ───────── 그리기 ─────────
+
+// ───────── 코드로 그리는 배경(2026-12-20, 스테이지 배경 다양하게) ─────────
+// 그림 배경은 4장(작은 그림)뿐이라 테마가 금방 되풀이됐다 → 언덕·산·바다·해·달·구름·눈·꽃잎 등을 코드로 그려 테마를 늘림
+const hash = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+function ridge(par, base, amp, wave, col, seed, sharp) {
+  // par: 따라 움직이는 빠르기(멀수록 느림) · base: 땅에서의 높이 · amp: 굴곡 · sharp: 뾰족한 산
+  const off = G.cam * par;
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-10, GY + 30);
+  for (let x = -10; x <= W + 20; x += 12) {
+    const u = (x + off) / wave + seed;
+    let y = Math.sin(u) * 0.55 + Math.sin(u * 2.3 + seed) * 0.3 + Math.sin(u * 0.37) * 0.35;
+    if (sharp) y = 1 - Math.abs(Math.sin(u * 0.9)) * 1.6 + Math.sin(u * 3.1) * 0.12;
+    ctx.lineTo(x, GY - base - y * amp);
+  }
+  ctx.lineTo(W + 20, GY + 30); ctx.closePath(); ctx.fill();
+}
+function drawFar(f, t) {
+  if (f.type === 'sea') {
+    const hy = GY - f.h;   // 수평선
+    const sg = ctx.createLinearGradient(0, hy, 0, GY + 30); sg.addColorStop(0, f.c[0]); sg.addColorStop(1, f.c[1]);
+    ctx.fillStyle = sg; ctx.fillRect(-10, hy, W + 20, GY + 40 - hy);
+    // 먼 섬
+    ctx.fillStyle = f.c[2]; for (let i = 0; i < 3; i++) { const x = ((i * 520 + 200 - G.cam * 0.04) % (W + 400) + W + 400) % (W + 400) - 200; ctx.beginPath(); ctx.ellipse(x, hy + 2, 110 + i * 30, 26 + i * 8, 0, Math.PI, 0); ctx.fill(); }
+    // 반짝이는 물결
+    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    for (let i = 0; i < 26; i++) { const yy = hy + 14 + (i % 6) * ((GY - hy) / 6.5), sp = 0.08 + (i % 6) * 0.05, x = ((hash(i) * (W + 200) - G.cam * sp + t * 18) % (W + 200) + W + 200) % (W + 200) - 100, l = 14 + (i % 6) * 6;
+      ctx.globalAlpha = 0.4 + 0.4 * Math.sin(t * 2 + i); ctx.beginPath(); ctx.moveTo(x, yy); ctx.quadraticCurveTo(x + l / 2, yy - 4, x + l, yy); ctx.stroke(); }
+    ctx.globalAlpha = 1; return;
+  }
+  const L = f.layers;   // [색, 높이, 굴곡, 파장, 빠르기]
+  L.forEach((l, i) => ridge(l[4], l[1], l[2], l[3], l[0], i * 3.7 + 1, f.type === 'mountains' && i < 2));
+  if (f.caps) {   // 먼 산 꼭대기 눈
+    ctx.save(); ctx.beginPath(); ctx.rect(-10, 0, W + 20, GY - L[0][1] - L[0][2] * 0.25); ctx.clip(); ridge(L[0][4], L[0][1], L[0][2], L[0][3], f.caps, 1, true); ctx.restore();
+  }
+}
+function drawSkyBits(th, t) {
+  const s = th.sun;
+  if (s) {   // 해·달(조금씩 따라옴)
+    const x = W * s.x - G.cam * 0.01 % 40, y = H * s.y;
+    const gl = ctx.createRadialGradient(x, y, s.r * 0.4, x, y, s.r * 3); gl.addColorStop(0, s.glow); gl.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gl; ctx.fillRect(x - s.r * 3, y - s.r * 3, s.r * 6, s.r * 6);
+    ctx.fillStyle = s.c; ctx.beginPath(); ctx.arc(x, y, s.r, 0, 6.3); ctx.fill();
+    if (s.moon) { ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.beginPath(); ctx.arc(x - s.r * 0.3, y - s.r * 0.2, s.r * 0.22, 0, 6.3); ctx.arc(x + s.r * 0.35, y + s.r * 0.3, s.r * 0.15, 0, 6.3); ctx.fill(); }
+  }
+  if (th.fx === 'stars') {
+    for (let i = 0; i < 60; i++) { const x = ((hash(i) * (W + 100) - G.cam * 0.02) % (W + 100) + W + 100) % (W + 100) - 50, y = hash(i + 50) * (GY - 200);
+      ctx.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(t * (1 + hash(i + 9) * 2) + i)); ctx.fillStyle = '#fff'; const r = 1 + hash(i + 3) * 2.2; ctx.fillRect(x - r / 2, y - r / 2, r, r); }
+    ctx.globalAlpha = 1;
+  }
+  if (th.clouds) {
+    const a = ATLAS.m04; if (a) for (let i = 0; i < 4; i++) { const sp2 = 0.03 + i * 0.015, x = ((i * 380 + 120 - G.cam * sp2 - t * 6) % (W + 400) + W + 400) % (W + 400) - 200; ctx.globalAlpha = 0.8; spr('m04', x, 80 + (i % 3) * 46 + 70, 70 + (i % 2) * 24); }
+    ctx.globalAlpha = 1;
+  }
+}
+// 날리는 것(화면 앞쪽, 은은하게): 눈·꽃잎·나뭇잎·거품·불씨
+function drawFx(k, t) {
+  if (!k || k === 'stars') return;
+  const N = k === 'snow' ? 46 : 22;
+  for (let i = 0; i < N; i++) {
+    const a = hash(i + 1), b = hash(i + 77), sp = 0.5 + a;
+    let x, y;
+    if (k === 'bubbles' || k === 'embers') { x = ((a * (W + 60) - G.cam * 0.25 * sp + Math.sin(t + i) * 12) % (W + 60) + W + 60) % (W + 60) - 30; y = GY - ((t * 40 * sp + b * GY) % GY); }
+    else { x = ((a * (W + 60) - G.cam * 0.3 * sp - t * 30 * sp) % (W + 60) + W + 60) % (W + 60) - 30; y = (t * (k === 'snow' ? 50 : 34) * sp + b * H) % (H + 20) - 10; x += Math.sin(t * 1.5 + i) * 18; }
+    ctx.globalAlpha = 0.75;
+    if (k === 'snow') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 1.6 + a * 2.6, 0, 6.3); ctx.fill(); }
+    else if (k === 'bubbles') { ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 3 + a * 6, 0, 6.3); ctx.stroke(); }
+    else if (k === 'embers') { ctx.fillStyle = a > 0.5 ? '#ffd43b' : '#ff922b'; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 6 + i); ctx.beginPath(); ctx.arc(x, y, 1.5 + a * 2.5, 0, 6.3); ctx.fill(); }
+    else { ctx.save(); ctx.translate(x, y); ctx.rotate(t * (1 + a) + i); ctx.fillStyle = k === 'petals' ? (a > 0.5 ? '#ffc9de' : '#fff0f6') : (a > 0.5 ? '#f4a259' : '#e76f51'); ctx.beginPath(); ctx.ellipse(0, 0, 6 + a * 3, 3 + a * 1.5, 0, 0, 6.3); ctx.fill(); ctx.restore(); }
+  }
+  ctx.globalAlpha = 1;
+}
+
 function render() {
   if (!G || !ctx) return;
   const th = THEMES[G.theme], p = G.p, t = G.t, fever = G.feverT > 0;
@@ -487,17 +586,22 @@ function render() {
   // 하늘
   const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, th.sky[0]); g.addColorStop(1, th.sky[1]);
   ctx.fillStyle = g; ctx.fillRect(-10, -10, W + 20, H + 20);
-  // 먼 배경 그림(좌우로 뒤집어 가며 이어 붙임)
-  const a = ATLAS[th.bg], bh = Math.max(GY + 10, 420), bw = a[2] * bh / a[3];
-  const off = (G.cam * 0.12) % (bw * 2);
-  ctx.globalAlpha = 0.92;
-  for (let i = -1, x = -off; x < W + bw; i++, x += bw) {
-    if (x + bw < 0) continue;
-    const n = Math.round((x + off) / bw);
-    ctx.save(); ctx.translate(x + bw / 2, 0); if (n % 2) ctx.scale(-1, 1);
-    ctx.drawImage(img, a[0] + 7, a[1] + 4, a[2] - 14, a[3] - 8, -bw / 2 - 1, GY + 10 - bh, bw + 2, bh); ctx.restore();
+  // 먼 배경: 그림 배경(th.bg) 또는 코드로 그린 풍경(th.far — 언덕·산·바다), 해·달·구름·날리는 것(th.fx)
+  drawSkyBits(th, t);
+  if (th.bg) {
+    const a = ATLAS[th.bg], bh = Math.max(GY + 10, 420), bw = a[2] * bh / a[3];
+    const off = (G.cam * 0.12) % (bw * 2);
+    ctx.globalAlpha = 0.92;
+    for (let i = -1, x = -off; x < W + bw; i++, x += bw) {
+      if (x + bw < 0) continue;
+      const n = Math.round((x + off) / bw);
+      ctx.save(); ctx.translate(x + bw / 2, 0); if (n % 2) ctx.scale(-1, 1);
+      ctx.drawImage(img, a[0] + 7, a[1] + 4, a[2] - 14, a[3] - 8, -bw / 2 - 1, GY + 10 - bh, bw + 2, bh); ctx.restore();
+    }
+    ctx.globalAlpha = 1;
   }
-  ctx.globalAlpha = 1;
+  if (th.far) drawFar(th.far, t);
+  drawFx(th.fx, t);
   if (fever) { const fg = ctx.createLinearGradient(0, 0, W, 0); RAINBOW.forEach((c, i) => fg.addColorStop(i / 5, c)); ctx.globalAlpha = 0.22 + Math.sin(t * 8) * 0.06; ctx.fillStyle = fg; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
   // 가운데 장식(나무·기둥)
   if (th.deco.length) {
@@ -516,9 +620,9 @@ function render() {
   for (const o of G.objs) {
     const sx = o.x - G.cam, oy = GY - o.up;
     if (sx < -200 || sx > W + 240) continue;
-    if (o.k === 'jelly') spr(fever ? 'j40' : th.jelly[Math.abs(Math.round(o.x / 48)) % th.jelly.length], sx, oy + Math.sin(t * 5 + o.x * 0.02) * 3, 34);
-    else if (o.k === 'coin') spr('j21', sx, oy + Math.sin(t * 5 + o.x * 0.02) * 3, 34, { sx: Math.abs(Math.cos(t * 4 + o.x * 0.01)) * 0.7 + 0.3 });
-    else if (o.k === 'star') spr('j16', sx, oy + Math.sin(t * 5 + o.x * 0.02) * 4, 40, { rot: Math.sin(t * 3 + o.x) * 0.2 });
+    if (o.k === 'jelly') sprO(fever ? 'j40' : th.jelly[Math.abs(Math.round(o.x / 48)) % th.jelly.length], sx, oy + Math.sin(t * 5 + o.x * 0.02) * 3, 34);
+    else if (o.k === 'coin') sprO('j21', sx, oy + Math.sin(t * 5 + o.x * 0.02) * 3, 34, { sx: Math.abs(Math.cos(t * 4 + o.x * 0.01)) * 0.7 + 0.3 });
+    else if (o.k === 'star') sprO('j16', sx, oy + Math.sin(t * 5 + o.x * 0.02) * 4, 40, { rot: Math.sin(t * 3 + o.x) * 0.2 });
     else if (o.k === 'item') { ctx.globalAlpha = 0.35; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sx, oy - 26, 34 + Math.sin(t * 6) * 4, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1; spr(ITEM_SPR[o.it], sx, oy + Math.sin(t * 4) * 5, 52); }
     else if (o.k === 'obs') spr(o.s, sx, oy + 8, o.h, o.fly ? { rot: t * 12 } : null);
     else if (o.k === 'hang') {

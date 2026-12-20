@@ -367,3 +367,5 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
 .grid.pets .card small { font-size: .72rem; line-height: 1.3; }
 @media (max-width: 560px) { .petTop { grid-template-columns: 1fr; } .dgrid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; } .dcard .win { height: 96px; } .dcard .now { top: 80px; } }
 @media (max-width: 560px) { .dex { gap: 6px !important; } .dex > span { font-size: .72rem; padding: 2px 8px; } }
+
+.thumb.skyth { display: inline-grid; place-items: center; width: 92px; height: 62px; border-radius: 12px; font-size: 30px; font-style: normal; flex: none; }
