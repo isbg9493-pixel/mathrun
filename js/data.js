@@ -75,9 +75,30 @@ export const JOBS = {
   giant:  { name: '거인',     skill: '거대화',      text: '5초 동안 커져서 쿵쿵! 무엇이든 밟고 지나가요',    kind: 'giant',   v: 5,  icon: 'u08' },
 };
 
+// 🔮 속성(2026-12-20): 친구마다 하나. 특수 스킬을 쓸 때 그 속성 색·모양의 이펙트가 터진다(run.js skillFx).
+// c = [가장자리(진함), 가운데, 심(밝음)] — 불꽃 줄기 3겹을 이 색으로 그림. p = 같이 흩날리는 것
+export const ELEMENTS = {
+  fire:    { name: '불',   icon: '🔥', c: ['#b3170a', '#ff7a1a', '#ffe36e'], p: 'ember' },
+  water:   { name: '물',   icon: '💧', c: ['#0b4fa8', '#3fa9f5', '#d6f3ff'], p: 'drop' },
+  ice:     { name: '얼음', icon: '❄️', c: ['#2a6fb0', '#8fd3ff', '#ffffff'], p: 'shard' },
+  thunder: { name: '번개', icon: '⚡', c: ['#8a5a00', '#ffd21f', '#fffbe0'], p: 'bolt' },
+  wind:    { name: '바람', icon: '🍃', c: ['#0e7a4f', '#5fe39a', '#eafff4'], p: 'leaf' },
+  earth:   { name: '땅',   icon: '🪨', c: ['#5b3416', '#c9893f', '#ffe7c2'], p: 'rock' },
+  light:   { name: '빛',   icon: '✨', c: ['#b88a00', '#ffe066', '#ffffff'], p: 'spark' },
+  dark:    { name: '어둠', icon: '🌑', c: ['#2a0f4d', '#8250ff', '#e8dcff'], p: 'smoke' },
+  sweet:   { name: '달콤', icon: '🍭', c: ['#c2185b', '#ff8fbf', '#fff0f7'], p: 'heart' },
+};
+const EL = {
+  m01: 'wind', m03: 'wind', m10: 'earth', m20: 'earth', m34: 'earth', m04: 'earth', m08: 'dark', m16: 'earth', m28: 'fire', m05: 'fire', m18: 'thunder', m30: 'wind',
+  m11: 'ice', m22: 'water', m31: 'water', m35: 'ice', m13: 'water', m24: 'water', m27: 'water', m40: 'ice', m26: 'thunder',
+  m14: 'light', m15: 'thunder', m17: 'wind', m25: 'dark', m29: 'earth', m32: 'thunder', m33: 'wind', m07: 'fire', m39: 'earth', m12: 'thunder', m06: 'fire', m19: 'light',
+  m41: 'sweet', m46: 'sweet', m47: 'fire', m42: 'fire', m43: 'sweet', m45: 'fire', m50: 'water', m44: 'ice', m49: 'fire', m48: 'ice',
+  m23: 'dark', m21: 'dark', m38: 'fire', m36: 'dark', m02: 'dark', m37: 'fire',
+};
+
 // 관절 친구 49명 (#01~#50, 이름은 모두 새로 지은 것). id = 'm' + 시트 번호 = 관절 그림 이름(js/rigs.js).
 // rar = 처음 별, fam = 마을, lock = 특별한 기록을 세워야 뽑기에 나오는 친구(UNLOCKS)
-const C = (id, name, rar, skill, job, fam, lock) => ({ id, name, rar, skill, job, fam, rig: id, lock });
+const C = (id, name, rar, skill, job, fam, lock) => ({ id, name, rar, skill, job, fam, rig: id, lock, el: EL[id] || 'light' });
 export const CHARS = [
   // 🌲 도토리 숲 마을
   C('m01', '늑대 전사 으르렁', 1, 'hp', 'knight', 'forest'), C('m03', '토끼 정찰병 깡총', 1, 'jump', 'archer', 'forest'),

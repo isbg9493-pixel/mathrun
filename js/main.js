@@ -1,6 +1,6 @@
 // 화면 흐름: boot → (login) → lobby ⇄ page(단원·뽑기·캐릭터·강화·옷장·미션·랭킹) → run → result → lobby
 import { ATLAS, PAGES as IMG_PAGES, SIZES, STEP } from './atlas.js';
-import { CHARS, CHAR, JOBS, FAMS, FAM_FX, famTier, famCount, MAX_STAR, starCost, starFx, starText, face, RAR, SKILLS, skillVal, STARTERS, MAX_LV, lvCost, VILLAGES, villageOf, UNLOCKS, GACHA_RATE, TIX_PASS, TIX_FIRST, TIX_DAY_UNIT, UPS, upCost, MAX_UP, PETS, PET, PET_MAX, PET_EGG, petVal, petCheer, petGift, petGem, THEMES, PASS_OK, CONTINUE_COST } from './data.js';
+import { CHARS, CHAR, JOBS, FAMS, FAM_FX, famTier, famCount, MAX_STAR, starCost, starFx, starText, face, RAR, SKILLS, skillVal, STARTERS, MAX_LV, lvCost, VILLAGES, villageOf, UNLOCKS, GACHA_RATE, TIX_PASS, TIX_FIRST, TIX_DAY_UNIT, UPS, upCost, MAX_UP, PETS, PET, PET_MAX, PET_EGG, petVal, petCheer, petGift, petGem, THEMES, ELEMENTS, PASS_OK, CONTINUE_COST } from './data.js';
 import { S, load, save, give, pay, attend, addChar, starOf, starUp, rollGacha, missionState, missionDot, rollDay, unlocked, villageHave, earnTix, tixAll, rollPet } from './store.js';
 import { RIGDATA, RIG_PAGES, RIG_SIZES, drawRig, poseRun, rigReady } from './rig.js';
 const VQ = new URL(import.meta.url).search;   // 관절 친구 그림도 같은 ?v 로(캐시 섞임 막기)
@@ -29,6 +29,7 @@ const starRow = (n, all = 0) => `<span class="srow">${'★'.repeat(n)}${all ? `<
 const famTag = (f) => `<span class="tag fam" style="background:${FAMS[f].color}">${FAMS[f].icon} ${FAMS[f].name}</span>`;
 const tixIco = (v) => `<span class="tix" style="--fc:${FAMS[v].color}">🎫</span>`;
 const famHave = (f) => CHARS.filter((c) => c.fam === f && S.chars[c.id]).length;
+const elTag = (c) => { const e = ELEMENTS[c.el]; return e ? `<span class="tag el" style="--ec:${e.c[1]}">${e.icon} ${e.name}</span>` : ''; };
 const famLv = (f) => famTier(famHave(f), famCount(f));
 // 화폐 그림(글자 사이에 넣는 작은 아이콘)
 const ICO_C = sp('j21', 22), ICO_G = sp('j10', 22);
@@ -158,7 +159,7 @@ function starter() {
   const old = S.migrated ? `<p class="hint">🏝️ 몽몽섬 마을 친구들이 새로 왔어요! 예전 친구들은 ${ICO_G} ${S.migrated}개로 바꿔 두었어요.</p>` : '';
   const m = modal(`<h2 class="ribbon">함께 달릴 첫 친구를 골라요</h2>${old}<div class="cards3">${STARTERS.map((id) => {
     const c = CHAR[id];
-    return `<button class="card r1" data-id="${id}">${sp(face(id), 110)}<b>${c.name}</b><small>${famTag(c.fam)} <span class="tag job">${JOBS[c.job].name}</span><br>${JOBS[c.job].skill} — ${JOBS[c.job].text}</small></button>`;
+    return `<button class="card r1" data-id="${id}">${sp(face(id), 110)}<b>${c.name}</b><small>${famTag(c.fam)} ${elTag(c)} <span class="tag job">${JOBS[c.job].name}</span><br>${JOBS[c.job].skill} — ${JOBS[c.job].text}</small></button>`;
   }).join('')}</div>`);
   m.onclick = (e) => { const b = e.target.closest('.card'); if (!b) return; unlock(); sfx.rare(); addChar(b.dataset.id); S.cur = b.dataset.id; save(); closeModal(); m.onclick = null; lobby(true); };
 }
@@ -168,7 +169,7 @@ function lobbyDraw() {
   const c = curChar();
   $('who').querySelector('span').textContent = HUB.name || '손님';
   $('heroName').textContent = c ? c.name : '';
-  $('heroJob').innerHTML = c ? `${starRow(starOf(c.id))} Lv.${S.chars[c.id].lv} · ${FAMS[c.fam].icon} ${JOBS[c.job].name} · ${JOBS[c.job].skill}` : '';
+  $('heroJob').innerHTML = c ? `${starRow(starOf(c.id))} Lv.${S.chars[c.id].lv} · ${FAMS[c.fam].icon} ${(ELEMENTS[c.el] || {}).icon || ''} ${JOBS[c.job].name} · ${JOBS[c.job].skill}` : '';
   const hh = Math.max(150, Math.min(300, Math.round(window.innerHeight * 0.34)));
   $('hero').innerHTML = c ? heroHTML(c.id, petOn(), hh) : '';
   top();
@@ -288,15 +289,15 @@ function charInfo(id) {
   const c = CHAR[id], o = S.chars[id], sk = SKILLS[c.skill], F = FAMS[c.fam];
   if (!o) {
     modal(`<h2 class="ribbon" style="--rb:${RAR[c.rar].color}">처음 ${RAR[c.rar].name} 친구</h2><div class="lockBig">${sp(face(id), 150, 200)}</div>
-      <p>${famTag(c.fam)} <span class="tag job">${JOBS[c.job].name}</span> ${JOBS[c.job].skill}</p>
+      <p>${famTag(c.fam)} ${elTag(c)} <span class="tag job">${JOBS[c.job].name}</span> ${JOBS[c.job].skill}</p>
       <p>${unlocked(c) ? `${FAMS[c.fam].short} 원정 티켓으로 ${FAMS[c.fam].name} 뽑기에서 만날 수 있어요.` : `🔒 ${UNLOCKS[c.lock].text} ${FAMS[c.fam].name} 뽑기에 나와요. (지금 ${Math.min(UNLOCKS[c.lock].now(S, villageHave), UNLOCKS[c.lock].need)} / ${UNLOCKS[c.lock].need})`}</p><button class="btn gold" id="mOk">확인</button>`);
     $('mOk').onclick = closeModal; return;
   }
   const st = starOf(id), cost = lvCost(o.lv), max = o.lv >= MAX_LV, sc = starCost(st), smax = st >= MAX_STAR;
   modal(`<h2 class="ribbon" style="--rb:${RAR[Math.min(st, 6)].color}">${c.name}</h2>
     <div class="cbig">${starRow(st, MAX_STAR)}${heroHTML(id, {}, 150)}</div>
-    <p>${famTag(c.fam)} <span class="tag job">${JOBS[c.job].name}</span> Lv.${o.lv} · 조각 ${o.sh}</p>
-    <div class="skillBox">${sp(JOBS[c.job].icon, 40)}<span><b>특수 스킬 · ${JOBS[c.job].skill}</b><small>${JOBS[c.job].text}</small></span></div>
+    <p>${famTag(c.fam)} ${elTag(c)} <span class="tag job">${JOBS[c.job].name}</span> Lv.${o.lv} · 조각 ${o.sh}</p>
+    <div class="skillBox">${sp(JOBS[c.job].icon, 40)}<span><b>특수 스킬 · ${JOBS[c.job].skill}</b><small>${JOBS[c.job].text}<br>${ELEMENTS[c.el] ? `${ELEMENTS[c.el].icon} ${ELEMENTS[c.el].name} 속성 이펙트가 터져요` : ''}</small></span></div>
     <div class="skillBox" style="--fc:${F.color}"><span class="fico">${F.icon}</span><span><b>마을 특성 · ${F.trait} ${'Ⅰ Ⅱ Ⅲ'.split(' ')[famLv(c.fam) - 1]}단계</b><small>${F.text(famLv(c.fam))} (${F.name} 친구 ${famHave(c.fam)}/${famCount(c.fam)})</small></span></div>
     <div class="skillBox"><span class="fico">⭐</span><span><b>성급 ${RAR[st].name}</b><small>${starText(st)}${smax ? '' : `<br>→ ${RAR[st + 1].name}: ${starText(st + 1)}`}</small></span></div>
     <p><b>${sk.name}</b> · ${sk.text(skillVal(c, o.lv, st))}${max ? '' : ` → <b>${sk.text(skillVal(c, o.lv + 1, st))}</b>`}</p>
@@ -425,7 +426,7 @@ async function play(unit) {
   show('run');
   const st = runStats();
   startRun({
-    qs, st, ch: curChar().id, run: curChar().run, rig: curChar().rig, job: JOBS[curChar().job], cos: {}, pet: curPet(), themeIdx: unit.th || 0, paintSprites: paint,
+    qs, st, ch: curChar().id, run: curChar().run, rig: curChar().rig, el: curChar().el, job: JOBS[curChar().job], cos: {}, pet: curPet(), themeIdx: unit.th || 0, paintSprites: paint,
     paintIcon: (el, name) => { el.classList.add('spr'); el.style.cssText = sprStyle(name, 44); },
     canContinue: () => new Promise((res) => {
       if (S.coins < CONTINUE_COST) return res(false);

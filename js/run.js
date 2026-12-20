@@ -2,7 +2,7 @@
 // 밖에서 쓰는 것: atlasReady, startRun(opts), pauseRun(bool), stopRun()
 import { drawRig, drawRef, refRatio, hasRig, rigReady, poseRun, poseJump } from './rig.js';
 import { ATLAS, STEP, PAGES } from './atlas.js';
-import { THEMES } from './data.js';
+import { THEMES, ELEMENTS } from './data.js';
 import { check, pretty } from './engine.js';
 import { sfx } from './sfx.js';
 
@@ -139,7 +139,7 @@ export function startRun(o) {
     feverN: 0, feverT: 0, fevers: 0, feverWait: false, magnetT: 0, dashT: 0, shields: st.shields, inv: 0,
     nextAsk: 4.5, theme: o.themeIdx % THEMES.length, flash: 0, shake: 0, revived: false, contUsed: false,
     p: { y: GY, vy: 0, ground: true, jumps: 0, slide: false, ox: 0, land: 0, pety: GY }, leap: null, goal: null, paused: false, ended: false,
-    tries: 0, askT: 0, busy: false, sp: st.sp0 || 0, flyT: 0, giantT: 0, skills: 0,
+    tries: 0, askT: 0, busy: false, efx: [], el: ELEMENTS[o.el] || ELEMENTS.light, sp: st.sp0 || 0, flyT: 0, giantT: 0, skills: 0,
   };
   const jb = o.job; $('skillName').textContent = jb ? jb.skill : '';
   if (jb && o.paintIcon) o.paintIcon($('skillIcon'), jb.icon);
@@ -177,6 +177,7 @@ function useSkill() {
   if (!G || G.paused || G.phase !== 'run' || G.sp < 100 || !G.o.job) return;
   const j = G.o.job, p = G.p, st = G.st;
   G.sp = 0; G.skills++; G.flash = 0.35; sfx.fever();
+  skillFx();
   floatText(W / 2, H * 0.45, j.skill + '!', '#ffe066', 46);
   const ahead = (o) => (o.k === 'obs' || o.k === 'hang') && !o.hit && o.x - G.cam > PX - 40 && o.x - G.cam < W + 500;
   if (j.kind === 'dash') { G.dashT = j.v; G.inv = Math.max(G.inv, j.v + 0.4); }
@@ -192,6 +193,78 @@ function useSkill() {
   else if (j.kind === 'fly') {
     G.flyT = j.v; G.inv = Math.max(G.inv, j.v + 1); p.ground = false; p.on = null; p.jumps = 1;
     for (let x = G.cam + PX + 160, i = 0; x < G.cam + PX + G.speed * j.v; x += 52, i++) addJelly(x, 232 + Math.sin(i / 3) * 26, i % 4 === 0 ? 'star' : 'coin');
+  }
+}
+
+// ───────── 🔮 속성 스킬 이펙트(2026-12-20) ─────────
+// 광호가 준 참고 그림처럼 한 점에서 뒤로 휘어져 뻗는 날카로운 불꽃 줄기(가장자리·가운데·심 3겹)를 속성 색으로 그리고,
+// 속성마다 다른 것(불씨·물방울·얼음 조각·번개·나뭇잎·돌·반짝이·연기·하트)을 함께 흩뿌린다
+function streak(x, y, cx, cy, ex, ey, wid, cols) {
+  // 끝이 뾰족한 휜 줄기 하나: (x,y) 에서 시작해 (cx,cy) 쪽으로 부풀었다가 (ex,ey) 로 휘어 나감(2차 곡선)
+  const n = 18, L = [], R = [];
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, v = 1 - u;
+    const px = v * v * x + 2 * v * u * cx + u * u * ex, py = v * v * y + 2 * v * u * cy + u * u * ey;
+    let dx = 2 * v * (cx - x) + 2 * u * (ex - cx), dy = 2 * v * (cy - y) + 2 * u * (ey - cy); const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+    const w = wid * Math.sin(Math.min(1, u * 2.6) * Math.PI / 2) * (1 - u) ** 1.1;
+    L.push([px - dy * w, py + dx * w]); R.push([px + dy * w * 0.3, py - dx * w * 0.3]);
+  }
+  const shape = (k) => { ctx.beginPath(); ctx.moveTo(x, y); L.forEach(([px, py], i) => { const [qx, qy] = R[i]; ctx.lineTo(qx + (px - qx) * k, qy + (py - qy) * k); }); for (let i = R.length - 1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]); ctx.closePath(); ctx.fill(); };
+  ctx.fillStyle = cols[0]; shape(1); ctx.fillStyle = cols[1]; shape(0.7); ctx.fillStyle = cols[2]; shape(0.36);
+}
+// 날개처럼 펼쳐지는 줄기 다발(참고 그림): 한 점에서 앞(오른쪽)으로 살짝 부풀었다가 위·아래로 크게 휘어 뒤(왼쪽)로 뻗는다
+function wing(x, y, s, prog, cols, seed) {
+  const N = 13;
+  for (let i = 0; i < N; i++) {
+    const k = i / (N - 1) - 0.5, h = Math.abs(Math.sin(seed * 9.1 + i * 3.7)), h2 = Math.abs(Math.sin(seed * 4.3 + i * 7.9));
+    const len = s * (0.45 + 0.6 * h) * prog, up = k < 0 ? 1.15 : 0.85;   // 위쪽 줄기를 조금 더 크게(참고 그림처럼)
+    const sx = x - s * 0.04 * h2, sy = y + k * s * 0.08;
+    const cx = sx - len * 0.35, cy = sy + k * s * 0.95 * up * prog, ex = sx - len, ey = sy + k * s * (0.45 + 0.35 * h2) * up * prog;
+    streak(sx, sy, cx, cy, ex, ey, s * (0.035 + 0.075 * h2), cols);
+  }
+}
+function skillFx() {
+  const el = G.el, p = G.p, x = PX + 30, y = p.y - 56;
+  G.flashC = el.c[2];
+  G.efx.push({ k: 'wing', x: x + 20, y, t: 0, life: 0.8, s: 320, seed: Math.random() * 10 });
+  G.efx.push({ k: 'ring', x, y, t: 0, life: 0.5 });
+  floatText(x + 40, y - 90, el.icon, '#fff', 54);
+  for (let i = 0; i < 26; i++) {
+    const a = rnd(-1.2, 1.2) + (Math.random() < 0.5 ? 0 : Math.PI), v = rnd(140, 460);
+    G.efx.push({ k: el.p, x: x + rnd(-20, 40), y: y + rnd(-30, 30), vx: Math.cos(a) * v + 120, vy: Math.sin(a) * v - 60, g: el.p === 'rock' || el.p === 'drop' ? 700 : el.p === 'smoke' || el.p === 'spark' ? -40 : 160, t: 0, life: rnd(0.5, 1.1), s: rnd(6, 14), r: rnd(0, 6), vr: rnd(-8, 8) });
+  }
+  if (el.p === 'bolt') for (let i = 0; i < 4; i++) G.efx.push({ k: 'zap', x: x + 120 + i * 140, y: 0, t: 0, life: 0.45 + i * 0.05, seed: Math.random() * 100 });
+}
+// 스킬이 켜져 있는 동안 뒤로 휘날리는 작은 줄기(깜빡이며)
+function skillAura(p, t) {
+  const el = G.el, x = PX + 6, y = p.y - (G.giantT > 0 ? 90 : 48);
+  ctx.globalAlpha = 0.85; wing(x, y, G.giantT > 0 ? 230 : 150, 0.8 + 0.2 * Math.sin(t * 30), el.c, Math.floor(t * 12)); ctx.globalAlpha = 1;
+  if (Math.random() < 0.5) G.efx.push({ k: el.p, x: x - rnd(0, 80), y: y + rnd(-30, 30), vx: rnd(-260, -120), vy: rnd(-60, 60), g: 0, t: 0, life: 0.5, s: rnd(4, 9), r: 0, vr: rnd(-6, 6) });
+}
+function drawEfx(t, back) {
+  const el = G.el, C = el.c;
+  for (const e of G.efx) {
+    if ((e.k === 'wing') !== back) continue;
+    const k = e.t / e.life, a = Math.max(0, 1 - k);
+    ctx.save(); ctx.globalAlpha = a;
+    if (e.k === 'wing') { const pr = Math.min(1, k * 3.5); ctx.translate(e.x - k * 80, e.y); wing(0, 0, e.s * (1 + k * 0.3), pr, C, e.seed); }
+    else if (e.k === 'ring') { ctx.strokeStyle = C[2]; ctx.lineWidth = 10 * a; ctx.beginPath(); ctx.arc(e.x, e.y, 30 + k * 220, 0, 6.3); ctx.stroke(); ctx.strokeStyle = C[1]; ctx.lineWidth = 4 * a; ctx.beginPath(); ctx.arc(e.x, e.y, 20 + k * 170, 0, 6.3); ctx.stroke(); }
+    else if (e.k === 'zap') { // 하늘에서 내리꽂는 번개
+      const pts = []; let px = e.x, py = -10; const n = 9; for (let i = 0; i <= n; i++) { pts.push([px, py]); py += (GY - 20) / n; px = e.x + Math.sin(e.seed + i * 2.7 + t * 40) * 26; }
+      [[C[0], 14], [C[1], 8], [C[2], 3]].forEach(([c, w]) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineJoin = 'miter'; ctx.beginPath(); pts.forEach(([qx, qy], i) => (i ? ctx.lineTo(qx, qy) : ctx.moveTo(qx, qy))); ctx.stroke(); });
+    }
+    else { ctx.translate(e.x, e.y); ctx.rotate(e.r); const s = e.s * (0.6 + 0.4 * a);
+      if (e.k === 'ember') { ctx.fillStyle = C[Math.floor(e.s) % 2 ? 1 : 2]; ctx.beginPath(); ctx.moveTo(0, -s); ctx.quadraticCurveTo(s * 0.7, 0, 0, s * 0.6); ctx.quadraticCurveTo(-s * 0.7, 0, 0, -s); ctx.fill(); }
+      else if (e.k === 'drop') { ctx.fillStyle = C[1]; ctx.beginPath(); ctx.arc(0, 0, s * 0.55, 0, 6.3); ctx.fill(); ctx.fillStyle = C[2]; ctx.beginPath(); ctx.arc(-s * 0.18, -s * 0.18, s * 0.18, 0, 6.3); ctx.fill(); }
+      else if (e.k === 'shard') { ctx.fillStyle = C[2]; ctx.strokeStyle = C[0]; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(s * 0.35, 0); ctx.lineTo(0, s); ctx.lineTo(-s * 0.35, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      else if (e.k === 'bolt') { ctx.strokeStyle = C[1]; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-s, -s * 0.4); ctx.lineTo(0, s * 0.2); ctx.lineTo(-s * 0.2, -s * 0.2); ctx.lineTo(s, s * 0.4); ctx.stroke(); }
+      else if (e.k === 'leaf') { ctx.fillStyle = C[1]; ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.42, 0, 0, 6.3); ctx.fill(); ctx.strokeStyle = C[0]; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-s, 0); ctx.lineTo(s, 0); ctx.stroke(); }
+      else if (e.k === 'rock') { ctx.fillStyle = C[1]; ctx.strokeStyle = C[0]; ctx.lineWidth = 2; ctx.beginPath(); for (let i = 0; i < 6; i++) { const q = i / 6 * 6.28, rr = s * (0.6 + 0.3 * Math.sin(i * 7.3 + e.s)); i ? ctx.lineTo(Math.cos(q) * rr, Math.sin(q) * rr) : ctx.moveTo(Math.cos(q) * rr, Math.sin(q) * rr); } ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      else if (e.k === 'spark') { ctx.fillStyle = C[2]; ctx.beginPath(); for (let i = 0; i < 8; i++) { const q = i / 8 * 6.28, rr = i % 2 ? s * 0.25 : s; i ? ctx.lineTo(Math.cos(q) * rr, Math.sin(q) * rr) : ctx.moveTo(rr, 0); } ctx.closePath(); ctx.fill(); }
+      else if (e.k === 'smoke') { ctx.fillStyle = C[1]; ctx.globalAlpha = a * 0.6; ctx.beginPath(); ctx.arc(0, 0, s * (1 + k), 0, 6.3); ctx.fill(); ctx.fillStyle = C[0]; ctx.beginPath(); ctx.arc(s * 0.3, s * 0.2, s * 0.6 * (1 + k), 0, 6.3); ctx.fill(); }
+      else if (e.k === 'heart') { ctx.fillStyle = C[1]; ctx.beginPath(); ctx.moveTo(0, s * 0.35); ctx.bezierCurveTo(s, -s * 0.3, s * 0.4, -s, 0, -s * 0.35); ctx.bezierCurveTo(-s * 0.4, -s, -s, -s * 0.3, 0, s * 0.35); ctx.fill(); }
+    }
+    ctx.restore();
   }
 }
 
@@ -443,6 +516,8 @@ function update(dt) {
   }
   for (const q of G.parts) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; if (!q.txt) q.vy += 500 * dt; }
   G.parts = G.parts.filter((q) => q.t < q.life);
+  for (const e of G.efx) { e.t += dt; e.x += (e.vx || 0) * dt; e.y += (e.vy || 0) * dt; if (e.g) e.vy += e.g * dt; e.r = (e.r || 0) + (e.vr || 0) * dt; }
+  G.efx = G.efx.filter((e) => e.t < e.life);
   hud();
 }
 
@@ -635,8 +710,11 @@ function render() {
   }
   if (G.goal) { const sx = G.goal.x - G.cam; if (sx < W + 300) { spr('m23', sx, GY + 8, 250); spr('m22', sx + 120, GY + 6, 110); } }
 
-  // 플레이어
+  // 플레이어 (스킬이 켜져 있는 동안은 뒤로 속성 불꽃 꼬리)
+  if (G.dashT > 0 || G.giantT > 0 || G.flyT > 0) skillAura(p, t);
+  drawEfx(t, true);    // 날개 줄기는 캐릭터 뒤
   drawPlayer(p, t, fever);
+  drawEfx(t, false);   // 흩날리는 것은 앞
 
   // 입자
   for (const q of G.parts) {
@@ -646,7 +724,7 @@ function render() {
   }
   ctx.globalAlpha = 1;
   if (G.phase === 'ask') { ctx.fillStyle = 'rgba(20,28,60,.28)'; ctx.fillRect(-10, -10, W + 20, H + 20); drawPlayer(p, t, fever); }
-  if (G.flash > 0) { ctx.globalAlpha = Math.min(0.8, G.flash * 1.6); ctx.fillStyle = '#fff'; ctx.fillRect(-10, -10, W + 20, H + 20); ctx.globalAlpha = 1; }
+  if (G.flash > 0) { ctx.globalAlpha = Math.min(0.8, G.flash * 1.6); ctx.fillStyle = G.flashC || '#fff'; ctx.fillRect(-10, -10, W + 20, H + 20); ctx.globalAlpha = 1; }
 }
 
 function drawPlayer(p, t, fever) {
