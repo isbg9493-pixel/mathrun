@@ -21,6 +21,8 @@ const BONES = [
   ['bua', 'torso', 'shB', 0], ['bla', 'bua', 'tip', 0.1], ['bhand', 'bla', 'tip', 0.2],
   ['fua', 'torso', 'shF', 10], ['fla', 'fua', 'tip', 11], ['fhand', 'fla', 'tip', 12],
 ];
+// 부위 크기: 시트 부위 그림은 다리가 완성 그림보다 길어 키다리처럼 보였다 → 다리를 조금 줄여 완성 그림(짧은 다리)에 맞춤
+const SCALE = { fthigh: 0.86, fcalf: 0.86, bthigh: 0.86, bcalf: 0.86 };
 const LIMB = new Set(['fua', 'fla', 'bua', 'bla', 'fthigh', 'fcalf', 'bthigh', 'bcalf']);
 const ang = (p, q) => Math.atan2(q[1] - p[1], q[0] - p[0]) / D;
 
@@ -47,11 +49,12 @@ function solve(d, pose) {
     else if (b.n === 'fhand' || b.n === 'bhand') rot = out[b.par].rot + (pose[b.n] || 0) * D;   // 손은 아래팔을 따라
     else rot = (pose[b.n] || 0) * D;
     let x = 0, y = 0;
+    const sc = SCALE[b.n] || 1;
     if (b.par) {
-      const p = out[b.par], pb = d.by[b.par], dx = b.at[0] - pb.pivot[0], dy = b.at[1] - pb.pivot[1];
+      const p = out[b.par], pb = d.by[b.par], dx = (b.at[0] - pb.pivot[0]) * p.sc, dy = (b.at[1] - pb.pivot[1]) * p.sc;
       x = p.x + dx * Math.cos(p.rot) - dy * Math.sin(p.rot); y = p.y + dx * Math.sin(p.rot) + dy * Math.cos(p.rot);
     }
-    out[b.n] = { x, y, rot, b };
+    out[b.n] = { x, y, rot, b, sc };
   }
   return out;
 }
@@ -75,7 +78,7 @@ function extent(bones) {
   for (const k of Object.values(bones)) {
     const c = Math.cos(k.rot), s = Math.sin(k.rot);
     for (const [u, v] of edgePts(k.b)) {
-      const dx = u - k.b.pivot[0], dy = v - k.b.pivot[1], y = k.y + dx * s + dy * c;
+      const dx = (u - k.b.pivot[0]) * k.sc, dy = (v - k.b.pivot[1]) * k.sc, y = k.y + dx * s + dy * c;
       if (y > lo) lo = y; if (y < hi) hi = y;
     }
   }
@@ -92,11 +95,12 @@ export function rigHeight(id) {
 export function drawRig(ctx, id, x, y, h, pose, o = {}) {
   const d = def(id); if (!d || !loaded()) return false;
   const bones = solve(d, pose), s = h / rigHeight(id), gy = extent(bones).lo;
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.translate(0, -gy + (pose._lift || 0));
+  const sq = pose._sq || 0;   // + 면 착지(눌림), − 면 뜸(늘어남)
+  ctx.save(); ctx.translate(x, y); ctx.scale(s * (1 + sq * 0.6), s * (1 - sq)); ctx.translate(0, -gy + (pose._lift || 0) / (1 - sq));
   if (o.alpha != null) ctx.globalAlpha *= o.alpha;
   for (const k of Object.values(bones).sort((a, b) => a.b.z - b.b.z)) {
     const [px, py, pw, ph, pg] = k.b.p;
-    ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(k.rot);
+    ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(k.rot); if (k.sc !== 1) ctx.scale(k.sc, k.sc);
     ctx.drawImage(imgs[pg], px, py, pw, ph, -k.b.pivot[0], -k.b.pivot[1], pw, ph);
     ctx.restore();
   }
@@ -114,18 +118,37 @@ export function drawRef(ctx, id, which, x, y, h) {
 export const refRatio = (id, which) => { const R = RIGDATA[id]; return R && R.p[which] ? R.p[which][3] / rigHeight(id) : 1; };
 
 // ───────── 자세 ─────────
-// 달리기: t = 0~1 한 걸음 돌이(두 발). 몸은 걸음마다 두 번 튀고, 팔은 다리와 반대로.
-// 무릎은 다리가 앞으로 나갈 때(허벅지 각이 줄어드는 cos>0 구간) 굽힌다 — 반대면 뒤로 걷는 문워크가 된다(2026-12-17 고침)
+// 달리기(2026-12-20 새로): 진짜 달리기 동작을 열쇠 자세 8개로 적고, 그 사이를 부드러운 곡선(캣멀-롬)으로 잇는다.
+// 한 걸음 돌이 t = 0~1 = 앞다리 기준: 0 땅 짚기 → .14 눌림 → .3 밀어내기 → .45 뒤꿈치 차올림 → .6 지나감 → .75 무릎 올리기 → .9 뻗기.
+// 뒷다리는 반 박자(0.5) 늦게. 팔은 반대쪽 다리와 같이(팔꿈치는 늘 90도쯤 굽힘). 몸은 앞으로 숙이고,
+// 발 짚을 때 가장 낮고 살짝 눌렸다가(_sq) 공중에서 가장 높고 살짝 늘어난다 — 통통 튀는 느낌.
+// 무릎은 다리가 앞으로 나갈 때 굽힌다(반대면 뒤로 걷는 문워크, 2026-12-17).
+const LEG = [ // [t, 허벅지, 종아리] 절대 각(아래 90 · 앞 0)
+  [0, 62, 84], [0.14, 82, 104], [0.3, 116, 130], [0.45, 122, 172], [0.6, 88, 158], [0.75, 36, 112], [0.9, 46, 78],
+];
+function cyc(keys, t, i) { // 고리 모양 캣멀-롬
+  const n = keys.length; t = ((t % 1) + 1) % 1;
+  let a = n - 1; for (let j = 0; j < n; j++) if (keys[j][0] <= t) a = j;
+  const P = (j) => keys[(j + n) % n], k0 = P(a - 1), k1 = P(a), k2 = P(a + 1), k3 = P(a + 2);
+  let span = k2[0] - k1[0]; if (span <= 0) span += 1;
+  let u = t - k1[0]; if (u < 0) u += 1; u /= span;
+  const p0 = k0[i], p1 = k1[i], p2 = k2[i], p3 = k3[i], u2 = u * u, u3 = u2 * u;
+  return 0.5 * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (-p0 + 3 * p1 - 3 * p2 + p3) * u3);
+}
 export function poseRun(t, k = 1) {
-  const p = t * Math.PI * 2, s = Math.sin(p), c = Math.cos(p), lift = (v) => Math.max(0, v);
+  const mix = (a, b) => b + (a - b) * k;   // k = 1 온전히 달림, 작을수록 서 있기 쪽(로비 제자리 달리기 등)
+  const L = (1 - Math.cos((t - 0.14) * Math.PI * 4)) / 2;   // 0 = 발 짚은 때(가장 낮음) · 1 = 공중(가장 높음)
+  const sw = Math.sin((t - 0.1) * Math.PI * 2);   // 1 = 앞다리가 뒤로(앞팔은 앞으로)
+  const arm = (v) => mix(88 - 46 * v, 90);   // 앞으로 42 · 뒤로 134 — 더 올리면 주먹이 얼굴을 가림
+  const fua = arm(sw), bua = arm(-sw);
   return {
-    _lift: -Math.abs(Math.sin(p)) * 26 * k,
-    pelvis: 3 * k, torso: 3 + 2 * Math.sin(p * 2) * k, head: -5 - 2 * Math.sin(p * 2) * k, scarf: -10 + 8 * Math.sin(p * 2),
-    tail: -8 + 14 * Math.sin(p * 2),
-    fthigh: 90 - 38 * s * k, fcalf: 90 - 38 * s * k + 18 + 62 * lift(c) * k,
-    bthigh: 90 + 38 * s * k, bcalf: 90 + 38 * s * k + 18 + 62 * lift(-c) * k,
-    fua: 90 + 42 * s * k, fla: 90 + 42 * s * k - 80, fhand: -10,
-    bua: 90 - 42 * s * k, bla: 90 - 42 * s * k - 80, bhand: 0,
+    _lift: -L * 30 * k, _sq: (0.045 - L * 0.07) * k,
+    pelvis: mix(7, 0), torso: mix(9 + 3 * L, 0), head: mix(-9 - 3 * L, 0),
+    scarf: -14 + 10 * Math.sin(t * Math.PI * 4), tail: -12 + 16 * Math.sin((t - 0.2) * Math.PI * 4),
+    fthigh: mix(cyc(LEG, t, 1), 90), fcalf: mix(cyc(LEG, t, 2), 92),
+    bthigh: mix(cyc(LEG, t + 0.5, 1), 90), bcalf: mix(cyc(LEG, t + 0.5, 2), 92),
+    fua, fla: fua - mix(74 + 8 * Math.max(0, sw), 30), fhand: -10,
+    bua, bla: bua - mix(74 + 8 * Math.max(0, -sw), 30), bhand: 0,
   };
 }
 // 서 있기(숨쉬기)
