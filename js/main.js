@@ -474,6 +474,7 @@ async function result(unit, r, st) {
     <p class="score res">${r.score.toLocaleString()}${newBest ? ' <span class="new">최고!</span>' : ''}</p></div></div>
     <div class="resGrid"><span>한 번에 맞힌 문제<b>${r.firstOk} / ${r.total}</b></span><span>가장 긴 연속 정답<b>${r.maxCombo}</b></span><span>먹은 젤리<b>${r.jellies}</b></span><span>피버 타임<b>${r.fevers}번</b></span></div>
     <div class="gain"><span>${ICO_C}+${coins}</span>${gems ? `<span>${ICO_G}+${gems}</span>` : ''}${mkl && mkl.got ? `<span>${sp('u27', 24)}+${mkl.got} MKL</span>` : ''}${tix ? `<span>${tixIco(vil)} ${FAMS[vil].short} 티켓 +${tix}</span>` : ''}</div>
+    ${r.boss === 'win' ? `<p class="bossLine win">🐲 <b>${esc(r.bossName)}</b>을(를) 물리쳤어요!</p>` : r.boss === 'run' ? `<p class="bossLine">🐲 ${esc(r.bossName)}이(가) 도망갔어요. 문제를 더 많이 맞히면 정답 파워가 세져요!</p>` : ''}
     ${pt ? `<p class="petGift">${sp(pt.spr, 34)}<span><b>${pt.name}</b> 응원 점수 +${(r.cheer || 0).toLocaleString()} · 코인 ${ICO_C}+${petCoins} 주워 왔어요${petGemGot ? ` · 보석 ${ICO_G}+1 발견!` : ''}</span></p>` : ''}
     ${tix ? `<p class="hint">${FAMS[vil].icon} ${FAMS[vil].name} 뽑기에서 친구를 만나 봐요!</p>` : pass && !prac ? '<p class="hint">이 단원 티켓은 오늘 다 받았어요. 다른 원정도 떠나 봐요!</p>' : ''}
     ${prac ? `<p class="prac">🧪 ${PRACTICE_MSG()}</p>` : ''}

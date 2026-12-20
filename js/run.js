@@ -2,7 +2,8 @@
 // 밖에서 쓰는 것: atlasReady, startRun(opts), pauseRun(bool), stopRun()
 import { drawRig, drawRef, refRatio, hasRig, rigReady, poseRun, poseJump } from './rig.js';
 import { ATLAS, STEP, PAGES } from './atlas.js';
-import { THEMES, ELEMENTS } from './data.js';
+import { THEMES, ELEMENTS, BOSSES, BOSS } from './data.js';
+import { drawBoss } from './boss.js';
 import { check, pretty } from './engine.js';
 import { sfx } from './sfx.js';
 
@@ -141,7 +142,7 @@ export function startRun(o) {
     feverN: 0, feverT: 0, fevers: 0, feverWait: false, magnetT: 0, dashT: 0, shields: st.shields, inv: 0,
     nextAsk: 4.5, theme: o.themeIdx % THEMES.length, flash: 0, shake: 0, revived: false, contUsed: false,
     p: { y: GY, vy: 0, ground: true, jumps: 0, slide: false, ox: 0, land: 0, pety: GY }, leap: null, goal: null, paused: false, ended: false,
-    tries: 0, askT: 0, busy: false, efx: [], boostT: 0, boostCd: 0, lines: [], el: ELEMENTS[o.el] || ELEMENTS.light, sp: st.sp0 || 0, flyT: 0, giantT: 0, skills: 0,
+    tries: 0, askT: 0, busy: false, efx: [], bshots: [], boss: null, boostT: 0, boostCd: 0, lines: [], el: ELEMENTS[o.el] || ELEMENTS.light, sp: st.sp0 || 0, flyT: 0, giantT: 0, skills: 0,
   };
   const jb = o.job; $('skillName').textContent = jb ? jb.skill : '';
   if (jb && o.paintIcon) o.paintIcon($('skillIcon'), jb.icon);
@@ -177,6 +178,7 @@ function slide(on) { if (!G || G.paused) return; if (on && G.phase === 'run' && 
 // 💨 대시: 0.9초 동안 1.9배로 달리며 장애물을 부숨. 쿨타임 5초
 function dashGo() {
   if (!G || G.paused || G.phase !== 'run' || G.boostCd > 0 || G.leap) return;
+  if (G.boss) bossHit(BOSS.dash, PX + G.p.ox + 40, G.p.y - 50, '대시 베기!');
   G.boostT = DASH_T; G.boostCd = DASH_CD; G.inv = Math.max(G.inv, DASH_T + 0.2); G.shake = 0.15;
   sfx.slide();
   const p = G.p; for (let i = 0; i < 10; i++) part(PX + p.ox - 20, p.y - rnd(0, 60), rnd(-420, -200), rnd(-40, 40), rnd(0.2, 0.4), '#ffffff', rnd(3, 7));
@@ -187,6 +189,7 @@ function useSkill() {
   const j = G.o.job, p = G.p, st = G.st;
   G.sp = 0; G.skills++; G.flash = 0.35; sfx.fever();
   skillFx();
+  if (G.boss) bossHit(BOSS.skill, PX + p.ox + 40, p.y - 60, j.skill + '!');
   floatText(W / 2, H * 0.45, j.skill + '!', '#ffe066', 46);
   const ahead = (o) => (o.k === 'obs' || o.k === 'hang') && !o.hit && o.x - G.cam > PX - 40 && o.x - G.cam < W + 500;
   if (j.kind === 'dash') { G.dashT = j.v; G.inv = Math.max(G.inv, j.v + 0.4); }
@@ -257,6 +260,7 @@ function drawEfx(t, back) {
     const k = e.t / e.life, a = Math.max(0, 1 - k);
     ctx.save(); ctx.globalAlpha = a;
     if (e.k === 'wing') { const pr = Math.min(1, k * 3.5); ctx.translate(e.x - k * 80, e.y); wing(0, 0, e.s * (1 + k * 0.3), pr, C, e.seed); }
+    else if (e.k === 'beam') { const k2 = Math.min(1, e.t / e.life * 1.6), hx = e.x + (e.x2 - e.x) * k2, hy = e.y + (e.y2 - e.y) * k2 - Math.sin(k2 * Math.PI) * 60; ctx.strokeStyle = C[1]; ctx.lineWidth = 10 * a + 2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.quadraticCurveTo((e.x + hx) / 2, Math.min(e.y, hy) - 50, hx, hy); ctx.stroke(); ctx.fillStyle = C[2]; ctx.beginPath(); ctx.arc(hx, hy, 12, 0, 6.3); ctx.fill(); }
     else if (e.k === 'ring') { ctx.strokeStyle = C[2]; ctx.lineWidth = 10 * a; ctx.beginPath(); ctx.arc(e.x, e.y, 30 + k * 220, 0, 6.3); ctx.stroke(); ctx.strokeStyle = C[1]; ctx.lineWidth = 4 * a; ctx.beginPath(); ctx.arc(e.x, e.y, 20 + k * 170, 0, 6.3); ctx.stroke(); }
     else if (e.k === 'zap') { // 하늘에서 내리꽂는 번개
       const pts = []; let px = e.x, py = -10; const n = 9; for (let i = 0; i <= n; i++) { pts.push([px, py]); py += (GY - 20) / n; px = e.x + Math.sin(e.seed + i * 2.7 + t * 40) * 26; }
@@ -298,6 +302,105 @@ function speedLines(t) {
       ctx.lineWidth = 2 + hash(i) * 4; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); ctx.stroke(); }
   }
   ctx.restore();
+}
+
+// ───────── 🐲 스테이지 보스(2026-12-20) ─────────
+// 마지막 문제를 풀면 결승선 앞에 보스가 나타난다. 한 번에 맞힌 문제마다 '정답 파워'로 먼저 깎이고(공부가 곧 힘),
+// 빛나는 공격 구슬을 먹거나 대시·특수 스킬로 때린다. 보스가 쏘는 공: 낮은 공은 점프, 높은 공은 슬라이드로 피함.
+// BOSS.time 초 안에 못 이겨도 벌은 없다 — 보스가 도망가고 그대로 결승선(조금 덜 받을 뿐)
+function startBoss() {
+  const th = THEMES[G.theme], d = BOSSES[th.id] || BOSSES.forest;
+  G.boss = { ...d, el: ELEMENTS[d.el] || ELEMENTS.fire, s: Math.min(1, (GY - 40) / 330), hp: 1, x: W + 260, tx: W - 200, t: 0, atkT: 3.2, wind: 0, hitT: 0, state: 'in', timer: BOSS.time, charged: false };
+  G.bshots = []; G.orbT = 1.5;
+  G.objs = G.objs.filter((o) => !(o.k === 'obs' || o.k === 'hang') || o.x - G.cam < PX);   // 앞 장애물은 치움
+  floatText(W / 2, H * 0.32, '보스 등장!', '#ff8fab', 50); floatText(W / 2, H * 0.32 + 46, d.name, '#fff', 30);
+  sfx.fever(); G.shake = 0.4;
+}
+function bossHit(dmg, fx, fy, label) {
+  const b = G.boss; if (!b || b.state !== 'fight') return;
+  // 보이는 공격: 쏜 자리에서 보스로 날아가는 빛 줄기(내 속성 색)
+  G.efx.push({ k: 'beam', x: fx, y: fy, x2: b.x - 40, y2: GY - 150 * b.s, t: 0, life: 0.35 });
+  b.hp = Math.max(0, b.hp - dmg); b.hitT = 0.3; G.score += Math.round(dmg * 1500);
+  floatText(b.x - 30 + rnd(-20, 20), GY - 290 * b.s, label || '-' + Math.round(dmg * 100), '#fff', 30);
+  burst(b.x - 40, GY - 150 * b.s, G.el.c[1], 14); sfx.pop();
+  if (b.hp <= 0) bossDown();
+}
+function bossDown() {
+  const b = G.boss; b.state = 'dead'; b.deadT = 0; G.bossWin = true; G.bshots = [];
+  G.score += BOSS.score; G.coins += BOSS.coins; sfx.win(); G.flash = 0.5; G.flashC = b.el.c[2]; G.shake = 0.6;
+  floatText(W / 2, H * 0.34, '보스를 물리쳤다!', '#ffe066', 48); floatText(W / 2, H * 0.34 + 44, '코인 +' + BOSS.coins, '#ffd43b', 30);
+  for (let i = 0; i < 18; i++) addJelly(G.cam + W + 40 + i * 44, 40 + Math.abs(Math.sin(i / 2.5)) * 150, i % 3 ? 'coin' : 'star');
+  G.goal = { x: G.cam + W + 1000 };
+}
+function bossFlee() {
+  const b = G.boss; b.state = 'flee'; G.bossRan = true; G.bshots = [];
+  G.coins += BOSS.runCoins;
+  floatText(W / 2, H * 0.34, b.name + '이(가) 도망갔어요!', '#fff', 36); floatText(W / 2, H * 0.34 + 40, '다음엔 꼭 물리쳐요! 코인 +' + BOSS.runCoins, '#ffd43b', 26);
+  G.goal = { x: G.cam + W + 700 };
+}
+function bossTick(dt) {
+  const b = G.boss; if (!b) return;
+  b.t += dt; if (b.hitT > 0) b.hitT -= dt;
+  if (b.state === 'in') {
+    b.x += (b.tx - b.x) * Math.min(1, dt * 3);
+    if (Math.abs(b.x - b.tx) < 6) {
+      b.state = 'fight';
+      // ⚡ 정답 파워: 한 번에 맞힌 문제 수만큼 먼저 깎는다
+      if (G.firstOk > 0) { const p = G.p; bossHit(G.firstOk * BOSS.charge, PX + p.ox + 30, p.y - 60, '정답 파워 ×' + G.firstOk + '!'); G.flashC = G.el.c[2]; G.flash = 0.3; }
+    }
+    return;
+  }
+  if (b.state === 'dead') { b.deadT += dt; if (Math.random() < 0.6) burst(b.x + rnd(-120, 80) * b.s, GY - rnd(30, 280) * b.s, pick([b.el.c[1], b.el.c[2], '#fff']), 6); if (b.deadT > 1.6) G.boss = null; return; }
+  if (b.state === 'flee') { b.x += 420 * dt; if (b.x > W + 400) G.boss = null; return; }
+  // 싸움
+  b.timer -= dt; if (b.timer <= 0) return bossFlee();
+  b.atkT -= dt; b.wind = clamp(1 - b.atkT / 0.7, 0, 1);
+  if (b.atkT <= 0) {
+    const high = Math.random() < 0.45;
+    G.bshots.push({ x: b.x - 110 * b.s, y: high ? GY - 100 : GY - 26, high, t: 0 });
+    b.atkT = rnd(1.4, 2.1) * (0.7 + 0.3 * b.hp); b.wind = 0; G.shake = 0.12;
+  }
+  // 공격 구슬(먹으면 보스에게 빛 공격)
+  G.orbT -= dt;
+  if (G.orbT <= 0) { G.orbT = rnd(1.1, 1.6); G.objs.push({ k: 'orb', x: G.cam + W + 30, up: pick([30, 90, 150]) }); }
+  // 보스 공 움직이기·부딪힘
+  const p = G.p, px = PX + p.ox, ph = p.slide ? PSLIDE : PH;
+  for (const s of G.bshots) {
+    s.t += dt; s.x -= 560 * dt;
+    if (!s.dead && Math.abs(s.x - px) < 34 && p.y > s.y - 22 && p.y - ph < s.y + 22) {
+      s.dead = true;
+      if (G.inv > 0 || G.dashT > 0 || G.boostT > 0 || G.giantT > 0) { burst(s.x, s.y, '#fff', 10); }
+      else hurt({});
+    }
+    if (s.x < -60) s.dead = true;
+  }
+  G.bshots = G.bshots.filter((s) => !s.dead);
+}
+function drawBossLayer(t) {
+  const b = G.boss; if (!b) return;
+  if (b.state === 'dead') { ctx.globalAlpha = Math.max(0, 1 - b.deadT / 1.4); }
+  drawBoss(ctx, { ...b, s: b.s * (b.state === 'dead' ? 1 + b.deadT * 0.3 : 1) }, b.x, GY + 8, t);
+  ctx.globalAlpha = 1;
+  // 보스가 쏜 공: 속성 색 구슬 + 꼬리
+  for (const s of G.bshots) {
+    const C = b.el.c;
+    ctx.save(); ctx.translate(s.x, s.y);
+    streak(0, 0, 40, -6, 110, 0, 22, C);
+    ctx.fillStyle = C[0]; ctx.beginPath(); ctx.arc(0, 0, 24, 0, 6.3); ctx.fill(); ctx.fillStyle = C[1]; ctx.beginPath(); ctx.arc(0, 0, 18, 0, 6.3); ctx.fill(); ctx.fillStyle = C[2]; ctx.beginPath(); ctx.arc(-4, -4, 9, 0, 6.3); ctx.fill();
+    ctx.restore();
+    // 피하는 법 표시(처음 몇 초): 아래 공 = 점프, 위 공 = 슬라이드
+    if (s.t < 0.9 && b.t < 9) { ctx.font = '900 20px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = '#2b1747'; const tx = s.high ? '슬라이드!' : '점프!'; ctx.strokeText(tx, s.x, s.y - 34); ctx.fillStyle = '#fff'; ctx.fillText(tx, s.x, s.y - 34); }
+  }
+  // 위쪽 보스 체력 막대·남은 시간
+  if (b.state === 'fight' || b.state === 'in') {
+    const bw = Math.min(460, W * 0.5), bx = W / 2 - bw / 2, by = 64;
+    ctx.fillStyle = 'rgba(24,10,52,.8)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx - 6, by - 6, bw + 12, 30, 14) : ctx.rect(bx - 6, by - 6, bw + 12, 30); ctx.fill();
+    const g = ctx.createLinearGradient(bx, 0, bx + bw, 0); g.addColorStop(0, b.el.c[0]); g.addColorStop(1, b.el.c[1]);
+    ctx.fillStyle = g; ctx.fillRect(bx, by, bw * b.hp, 18);
+    ctx.font = '900 16px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#2b1747';
+    const lab = '🐲 ' + b.name + '  ·  ⏱ ' + Math.max(0, Math.ceil(b.timer));
+    ctx.strokeText(lab, W / 2, by + 15); ctx.fillStyle = '#fff'; ctx.fillText(lab, W / 2, by + 15);
+  }
 }
 
 let bound = false;
@@ -427,11 +530,9 @@ function endAsk() {
   $('qcard').classList.remove('show'); $('answers').classList.remove('show');
   G.qi++; G.busy = false; G.inv = Math.max(G.inv, 1.2);
   G.spawnX = Math.max(G.spawnX, G.cam + W + 80);
-  if (G.qi >= G.qs.length) {            // 마지막 문제 → 결승선
-    G.phase = 'run'; G.nextAsk = 1e9;
-    const gx = G.cam + W + 900;
-    for (let i = 0; i < 16; i++) addJelly(G.cam + W + 60 + i * 50, 40 + Math.abs(Math.sin(i / 2.5)) * 130, i % 3 ? 'coin' : 'star');
-    G.goal = { x: gx }; G.spawnX = 1e12;
+  if (G.qi >= G.qs.length) {            // 마지막 문제 → 🐲 보스 → 결승선
+    G.phase = 'run'; G.nextAsk = 1e9; G.spawnX = 1e12;
+    startBoss();
   } else {
     G.phase = 'run'; G.nextAsk = rnd(6.5, 8.5);
     if (G.done % 3 === 0) { G.objs.push({ k: 'portal', x: G.cam + W + 260, up: 0 }); G.spawnX = Math.max(G.spawnX, G.cam + W + 520); }
@@ -499,6 +600,7 @@ function update(dt) {
     G.hp -= 1.5 * dt * (fever || G.flyT > 0 ? 0 : 1);
     if (G.magnetT > 0) G.magnetT -= dt;
     petTick(dt);
+    if (G.boss) bossTick(dt);
     if (G.dashT > 0) G.dashT -= dt;
     if (G.giantT > 0) G.giantT -= dt;
     if (fever) { G.feverT -= dt; if (G.feverT <= 0) { G.feverN = 0; } }
@@ -516,9 +618,9 @@ function update(dt) {
   const mag = G.magnetT > 0 || fever || dash;
   for (const o of G.objs) {
     const sx = o.x - G.cam, oy = GY - o.up;
-    if (o.k === 'jelly' || o.k === 'coin' || o.k === 'star' || o.k === 'item') {
+    if (o.k === 'jelly' || o.k === 'coin' || o.k === 'star' || o.k === 'item' || o.k === 'orb') {
       const dx = px - sx, dy = pcy - (oy - 18), d2 = dx * dx + dy * dy;
-      if (mag && o.k !== 'item' && d2 < 320 * 320 && sx > px - 60) { o.x += dx * Math.min(1, dt * 9); o.up -= dy * Math.min(1, dt * 9); }
+      if (mag && o.k !== 'item' && o.k !== 'orb' && d2 < 320 * 320 && sx > px - 60) { o.x += dx * Math.min(1, dt * 9); o.up -= dy * Math.min(1, dt * 9); }
       if (d2 < 46 * 46 && run) { o.dead = true; collect(o, sx, oy); }
     } else if ((o.k === 'obs' || o.k === 'hang') && run && !o.hit) {
       const hw = o.w * 0.36, top = oy - o.h * 0.86, bot = o.k === 'hang' ? oy : oy;
@@ -550,6 +652,7 @@ function update(dt) {
     if (st.revive && !G.revived) { G.revived = true; G.hp = st.revive; G.inv = 2.5; G.flash = 0.5; sfx.item(); floatText(px, p.y - 120, '다시 일어났다!', '#ffe066', 30); }
     else down();
   }
+  if (G.boss && G.phase !== 'run') { const b = G.boss; b.t += dt; if (b.state === 'dead') { b.deadT += dt; if (b.deadT > 1.6) G.boss = null; } else if (b.state === 'flee') { b.x += 420 * dt; } }
   for (const q of G.parts) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; if (!q.txt) q.vy += 500 * dt; }
   G.parts = G.parts.filter((q) => q.t < q.life);
   for (const e of G.efx) { e.t += dt; e.x += (e.vx || 0) * dt; e.y += (e.vy || 0) * dt; if (e.g) e.vy += e.g * dt; e.r = (e.r || 0) + (e.vr || 0) * dt; }
@@ -559,6 +662,7 @@ function update(dt) {
 
 function collect(o, sx, oy) {
   const st = G.st, fever = G.feverT > 0;
+  if (o.k === 'orb') { bossHit(BOSS.orb, sx, oy - 20); return; }
   if (o.k === 'item') {
     let it = o.it;
     if (it === 'box') it = pick(['heart', 'magnet', 'shield', 'bolt', 'coins']);
@@ -593,7 +697,7 @@ function finish(clear) {
   if (!G || G.ended) return;
   G.ended = true;
   $('qcard').classList.remove('show'); $('answers').classList.remove('show');
-  const r = { clear, cheer: G.cheer || 0, score: Math.round(G.score), coins: G.coins, jellies: G.jellies, firstOk: G.firstOk, answered: G.done, total: G.qs.length, maxCombo: G.maxCombo, fevers: G.fevers, skills: G.skills, log: G.log };
+  const r = { clear, boss: G.bossWin ? 'win' : G.bossRan ? 'run' : '', bossName: (BOSSES[THEMES[G.theme].id] || {}).name || '', cheer: G.cheer || 0, score: Math.round(G.score), coins: G.coins, jellies: G.jellies, firstOk: G.firstOk, answered: G.done, total: G.qs.length, maxCombo: G.maxCombo, fevers: G.fevers, skills: G.skills, log: G.log };
   const cb = G.o.onEnd;
   setTimeout(() => { stopRun(); cb(r); }, clear ? 200 : 700);
 }
@@ -733,7 +837,8 @@ function render() {
   for (const o of G.objs) {
     const sx = o.x - G.cam, oy = GY - o.up;
     if (sx < -200 || sx > W + 240) continue;
-    if (o.k === 'jelly') sprO(fever ? 'j40' : th.jelly[Math.abs(Math.round(o.x / 48)) % th.jelly.length], sx, oy + Math.sin(t * 5 + o.x * 0.02) * 3, 34);
+    if (o.k === 'orb') { const C = G.el.c, yy = oy - 22 + Math.sin(t * 6 + o.x) * 4; ctx.globalAlpha = 0.35; ctx.fillStyle = C[2]; ctx.beginPath(); ctx.arc(sx, yy, 30 + Math.sin(t * 8) * 3, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1; ctx.fillStyle = '#2b1747'; ctx.beginPath(); ctx.arc(sx, yy, 21, 0, 6.3); ctx.fill(); ctx.fillStyle = C[1]; ctx.beginPath(); ctx.arc(sx, yy, 18, 0, 6.3); ctx.fill(); ctx.fillStyle = C[2]; ctx.font = '900 20px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('★', sx, yy + 7); }
+    else if (o.k === 'jelly') sprO(fever ? 'j40' : th.jelly[Math.abs(Math.round(o.x / 48)) % th.jelly.length], sx, oy + Math.sin(t * 5 + o.x * 0.02) * 3, 34);
     else if (o.k === 'coin') sprO('j21', sx, oy + Math.sin(t * 5 + o.x * 0.02) * 3, 34, { sx: Math.abs(Math.cos(t * 4 + o.x * 0.01)) * 0.7 + 0.3 });
     else if (o.k === 'star') sprO('j16', sx, oy + Math.sin(t * 5 + o.x * 0.02) * 4, 40, { rot: Math.sin(t * 3 + o.x) * 0.2 });
     else if (o.k === 'item') { ctx.globalAlpha = 0.35; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sx, oy - 26, 34 + Math.sin(t * 6) * 4, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1; spr(ITEM_SPR[o.it], sx, oy + Math.sin(t * 4) * 5, 52); }
@@ -749,6 +854,7 @@ function render() {
   if (G.goal) { const sx = G.goal.x - G.cam; if (sx < W + 300) { spr('m23', sx, GY + 8, 250); spr('m22', sx + 120, GY + 6, 110); } }
 
   // 플레이어 (스킬이 켜져 있는 동안은 뒤로 속성 불꽃 꼬리)
+  drawBossLayer(t);
   if (G.dashT > 0 || G.giantT > 0 || G.flyT > 0) skillAura(p, t);
   drawEfx(t, true);    // 날개 줄기는 캐릭터 뒤
   drawPlayer(p, t, fever);

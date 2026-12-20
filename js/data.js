@@ -216,6 +216,22 @@ export const THEMES = [
   { id: 'night',   name: '별빛 밤 숲',     far: { type: 'mountains', layers: [['#2c2f6e', 150, 90, 230, 0.04], ['#1f2257', 90, 60, 160, 0.1], ['#151a40', 40, 30, 110, 0.2]] }, ground: 'm10', top: 0.38, plat: 'm05', ptop: 0.42, jelly: ['j02', 'j23', 'j58'], deco: ['m25'], sky: ['#0b1d4d', '#3e3a8c'], soil: '#3a2a1f', tint: '#5f3dc4', sun: { x: 0.82, y: 0.18, r: 30, c: '#fff8db', glow: 'rgba(255,250,220,.35)', moon: 1 }, fx: 'stars' },
 ];
 
+// 🐲 스테이지 보스(2026-12-20): 테마마다 하나. 마지막 문제를 풀면 결승선 앞에 나타난다(run.js boss*).
+// type = boss.js 그림 종류, pal = 색(a 몸·b 어두운·c 밝은·e 눈빛·공격), el = 쏘는 공의 속성(ELEMENTS)
+export const BOSSES = {
+  forest:  { name: '이끼 바위 거인', type: 'golem',  el: 'earth',   pal: { a: '#8d8a7e', b: '#5f5b50', c: '#c9c4b2', e: '#74f0b0', m: '#69db7c' } },
+  meadow:  { name: '풀잎 젤리 왕',   type: 'slime',  el: 'wind',    pal: { a: '#40c057', b: '#2b8a3e', c: '#a9f5b3', e: '#2b1747' } },
+  candy:   { name: '딸기 젤리 여왕', type: 'slime',  el: 'sweet',   pal: { a: '#ff6fae', b: '#c2185b', c: '#ffd0e6', e: '#2b1747' } },
+  sea:     { name: '문어 대왕 꾸물', type: 'octo',   el: 'water',   pal: { a: '#ff6b5b', b: '#c0392b', c: '#ffb3a7', e: '#2b1747' } },
+  lava:    { name: '불꽃 용 화르릉', type: 'dragon', el: 'fire',    pal: { a: '#e8483a', b: '#9c2219', c: '#ff9a7a', e: '#ffd43b', y: '#ffe8a3' } },
+  cliff:   { name: '하늘 용 쉬이잉', type: 'dragon', el: 'wind',    pal: { a: '#4c9be8', b: '#2a5fa0', c: '#a8d8ff', e: '#b2f2bb', y: '#e7f5ff' } },
+  ruins:   { name: '모래 바위 거인', type: 'golem',  el: 'earth',   pal: { a: '#d0a46a', b: '#9a7140', c: '#f1d6a8', e: '#ff922b', m: '#c49a5c' } },
+  crystal: { name: '수정 바위 거인', type: 'golem',  el: 'ice',     pal: { a: '#7b8fd6', b: '#4c5aa8', c: '#c5d2ff', e: '#9ff0ff', m: '#b197fc' } },
+  snow:    { name: '눈보라 용 서리', type: 'dragon', el: 'ice',     pal: { a: '#e3f1ff', b: '#8db6e0', c: '#ffffff', e: '#4dabf7', y: '#bfe1ff' } },
+  night:   { name: '그림자 마왕 쉿쉿', type: 'lich', el: 'dark',    pal: { a: '#3c3a7a', b: '#1f1d4a', c: '#8c84e8', e: '#9b6bff' } },
+};
+export const BOSS = { time: 20, charge: 0.06, orb: 0.07, dash: 0.08, skill: 0.25, coins: 120, score: 3000, runCoins: 40 };
+
 // 오늘의 미션 (날마다 처음부터)
 export const MISSIONS = [
   { id: 'ok',    name: '한 번에 정답 10개',   need: 10,  key: 'ok',    reward: { coins: 150 } },

@@ -375,3 +375,5 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
 .pad.dash svg { width: 38px; height: 38px; }
 .pad.dash.ready { border-color: var(--lemon); box-shadow: 0 5px 0 rgba(24, 10, 52, .5), 0 0 18px rgba(255, 224, 102, .8); }
 @media (max-height: 460px) { .pad.dash { right: calc(18px + 112px + 14px); bottom: calc(16px + var(--sab)); } }
+.bossLine { text-align: center; margin: 6px auto; font-weight: 800; color: #5f3dc4; }
+.bossLine.win { color: #c2185b; font-size: 17px; }
