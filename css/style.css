@@ -432,20 +432,20 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
   #modal { padding: 34px 10px 8px; }
   .btn.play { min-height: 54px; font-size: 1.5rem; }
   /* 달리기 */
-  #hud { gap: 6px; padding-top: calc(6px + var(--sat)); }
+  #hud { gap: 6px; padding-top: calc(6px + var(--sat)); flex-wrap: nowrap; } .hp { width: 24vw; } .fever { width: 15vw; } #hud .round { width: 34px; height: 34px; flex: none; }
   .hchip { height: 32px; padding: 0 10px; font-size: .78rem; } .hchip b { font-size: .95rem; }
   .score { font-size: 1.5rem; } .gauge { height: 18px; } .fever .gauge { height: 12px; } .fever { font-size: .75rem; }
   .pad { width: 82px; height: 82px; bottom: calc(10px + var(--sab)); font-size: .78rem; } .pad svg { width: 34px; height: 34px; }
   .pad.dash { width: 66px; height: 66px; right: calc(18px + 82px + 10px + var(--sar)); bottom: calc(14px + var(--sab)); } .pad.dash svg { width: 28px; height: 28px; }
   .skill { width: 74px; height: 74px; border-radius: 22px; bottom: calc(8px + var(--sab)); font-size: .65rem; } .skill i.spr { zoom: .75; }
   /* 문제: 왼쪽에 문제 카드, 오른쪽에 정답 젤리 2×2 — 겹치지 않게 */
-  #qcard { left: calc(10px + var(--sal)); top: calc(48px + var(--sat)); width: 50%; transform: translate(0, -150%); padding: 8px 12px 10px; border-radius: 20px; border-width: 3px; box-shadow: 0 5px 0 var(--ink); max-height: calc(100% - 60px); overflow: hidden; }
+  #qcard { left: calc(10px + var(--sal)); top: calc(48px + var(--sat)); width: calc(50% - 16px - var(--sal)); transform: translate(0, -150%); padding: 8px 12px 10px; border-radius: 20px; border-width: 3px; box-shadow: 0 5px 0 var(--ink); max-height: calc(100% - 60px); overflow: hidden; }
   #qcard.show { transform: translate(0, 0); }
   #qdots { margin-bottom: 4px; } #qdots i { width: 12px; height: 8px; } #qdots i.now { width: 20px; }
   #qtext { font-size: 1.1rem; line-height: 1.35; }
   #qvis, #qvis svg { max-height: 34vh; }
   #qhint { font-size: .85rem; padding: 5px 8px; margin-top: 5px; }
-  #answers { right: calc(10px + var(--sar)); left: auto; top: calc(50px + var(--sat)); bottom: auto; width: calc(50% - 30px); gap: 8px; }
+  #answers { right: calc(10px + var(--sar)); left: auto; top: calc(48px + var(--sat)); bottom: auto; width: calc(50% - 16px - var(--sar)); gap: 8px; }
   .ans { min-height: 54px; padding: 4px 10px 4px 4px; font-size: 1.15rem; border-width: 3px; box-shadow: 0 4px 0 var(--ink); }
   .ans i.spr { zoom: .75; }
   #run:has(#answers.show) .pad, #run:has(#answers.show) .skill { opacity: 0; pointer-events: none; }
@@ -459,3 +459,40 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
 }
 /* 결과·로그인 화면은 키가 낮으면 위아래로 밀어 볼 수 있게(단추가 화면 밖으로 잘렸음) */
 #result, #login { overflow-y: auto; -webkit-overflow-scrolling: touch; justify-content: flex-start; padding: calc(34px + var(--sat)) 10px calc(16px + var(--sab)); }
+
+/* 키가 아주 낮은 가로 화면(앱 안 브라우저·주소창 때문에 360px 이하): 한 번 더 작게 */
+@media (max-height: 360px) and (orientation: landscape) {
+  html { font-size: 12.5px; }
+  .pill { height: 30px; } .me { height: 32px; } .round { width: 32px; height: 32px; } .round svg { width: 17px; height: 17px; }
+  .lobbyName b { font-size: 1.05rem; } .lobbyName small.where { display: none; }
+  .dock { gap: 6px; padding-top: 12px; } .dock .tile { width: 52px; height: 52px; border-radius: 15px; } .dock .tile i { zoom: .5; } .dock .tile span { font-size: .66rem; }
+  .dock .btn.play { min-height: 46px; font-size: 1.25rem; padding: 0 22px; }
+  .hchip { height: 28px; } .score { font-size: 1.25rem; } .gauge { height: 14px; }
+  .pad { width: 68px; height: 68px; } .pad svg { width: 28px; height: 28px; } .pad.dash { width: 56px; height: 56px; right: calc(18px + 68px + 8px + var(--sar)); }
+  .skill { width: 62px; height: 62px; }
+  #qcard { top: calc(40px + var(--sat)); } #answers { top: calc(40px + var(--sat)); gap: 6px; }
+  .ans { min-height: 46px; font-size: 1rem; } #qtext { font-size: 1rem; } #qvis, #qvis svg { max-height: 30vh; }
+}
+
+/* ───── 🎮 단추 배치(2026-12-20): #run.pads-right(기본) · pads-left · pads-classic(예전 그대로) ───── */
+#run { --pw: 112px; --dw: 92px; --pg: 14px; --sw: 100px; }
+@media (max-height: 520px) and (orientation: landscape) { #run { --pw: 82px; --dw: 66px; --pg: 10px; --sw: 74px; } }
+@media (max-height: 360px) and (orientation: landscape) { #run { --pw: 68px; --dw: 56px; --pg: 8px; --sw: 62px; } }
+#run.pads-right .pad, #run.pads-left .pad { width: var(--pw); height: var(--pw); bottom: calc(14px + var(--sab)); }
+#run.pads-right .pad.dash, #run.pads-left .pad.dash { width: var(--dw); height: var(--dw); bottom: calc(14px + var(--pw) + var(--pg) + var(--sab)); }
+#run.pads-right .skill, #run.pads-left .skill { width: var(--sw); height: var(--sw); transform: none; bottom: calc(14px + var(--sab)); }
+#run.pads-right .skill.ready, #run.pads-left .skill.ready { animation-name: ready2; } @keyframes ready2 { 50% { transform: scale(1.08); } }
+/* 오른손: 오른쪽 끝 점프, 그 왼쪽 슬라이드, 점프 위 대시 / 왼쪽 끝 스킬 */
+#run.pads-right .pad.l { left: auto; right: calc(18px + var(--sar)); }
+#run.pads-right .pad.r { left: auto; right: calc(18px + var(--pw) + var(--pg) + var(--sar)); }
+#run.pads-right .pad.dash { left: auto; right: calc(18px + (var(--pw) - var(--dw)) / 2 + var(--sar)); }
+#run.pads-right .skill { left: calc(18px + var(--sal)); right: auto; }
+/* 왼손: 거꾸로 */
+#run.pads-left .pad.l { right: auto; left: calc(18px + var(--sal)); }
+#run.pads-left .pad.r { right: auto; left: calc(18px + var(--pw) + var(--pg) + var(--sal)); }
+#run.pads-left .pad.dash { right: auto; left: calc(18px + (var(--pw) - var(--dw)) / 2 + var(--sal)); }
+#run.pads-left .skill { left: auto; right: calc(18px + var(--sar)); }
+.padsSet { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 2px dashed var(--lilac); }
+.padsSet .seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--lilac); border: 3px solid var(--ink); }
+.padsSet .seg button { padding: 6px 14px; border-radius: 999px; font-family: var(--fd); font-size: .95rem; color: var(--ink); }
+.padsSet .seg button.on { background: var(--gum); color: #fff; text-shadow: var(--stroke); }

@@ -202,6 +202,8 @@ export function startDemo(canvas, o) {
     raf = requestAnimationFrame(loop);
     const dt = Math.min(0.033, (now - last) / 1000); last = now;
     if (!G || !G.demo) return;
+    // 화면 크기·아래 메뉴 높이가 바뀌면(주소창이 접히거나 글꼴이 늦게 와서) 땅 높이를 다시 맞춤 — 0.5초마다 확인
+    if ((G.fitT = (G.fitT || 0) + dt) > 0.5) { G.fitT = 0; const r = cv.getBoundingClientRect(), k = r.width + 'x' + r.height + 'x' + demoFloor(); if (k !== G.fitK) { G.fitK = k; demoFit(); } }
     demoUpdate(dt); render();
   };
   raf = requestAnimationFrame(loop);

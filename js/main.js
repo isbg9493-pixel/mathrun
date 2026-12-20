@@ -204,7 +204,8 @@ $('pgBack').onclick = () => { sfx.tap(); lobby(); };
 $('snd').onclick = () => { S.sound = !S.sound; setSound(S.sound); save(); top(); unlock(); sfx.tap(); };
 $('who').onclick = () => {
   if (!HUB.hub) return toast('지금은 손님으로 달리는 중이에요.');
-  modal(`<h2 class="ribbon">${esc(HUB.name || '손님')}</h2><p>다른 친구로 바꿀까요?</p><div class="row"><button class="btn" id="mNo">아니요</button><button class="btn gold" id="mYes">${HUB.sid ? '로그아웃' : '로그인'}</button></div><p class="ver">v${VERSION}</p>`);
+  modal(`<h2 class="ribbon">${esc(HUB.name || '손님')}</h2><p>다른 친구로 바꿀까요?</p><div class="row"><button class="btn" id="mNo">아니요</button><button class="btn gold" id="mYes">${HUB.sid ? '로그아웃' : '로그인'}</button></div>${padsRow()}<p class="ver">v${VERSION}</p>`);
+  padsBind($('modalBody'));
   $('mNo').onclick = closeModal;
   $('mYes').onclick = async () => { closeModal(); await logout(); showLogin(); };
 };
@@ -449,7 +450,7 @@ async function play(unit) {
   catch (e) { console.warn(e); }
   if (!qs.length) return toast('이 단원 문제를 불러오지 못했어요.');
   if (practiceOf(unit.id)) toast(PRACTICE_MSG(), 3200);
-  show('run');
+  show('run'); padsApply();
   const st = runStats();
   startRun({
     qs, st, ch: curChar().id, run: curChar().run, rig: curChar().rig, el: curChar().el, job: JOBS[curChar().job], cos: {}, pet: curPet(), themeIdx: unit.th || 0, paintSprites: paint,
@@ -464,10 +465,17 @@ async function play(unit) {
     onEnd: (r) => result(unit, r, st),
   });
 }
+
+// 🎮 단추 배치(2026-12-20 광호): 오른손(기본: 점프·슬라이드·대시 오른쪽, 스킬 왼쪽) · 왼손(거꾸로) · 양쪽(예전: 점프 왼쪽, 스킬 가운데)
+const PADS = [['right', '오른손'], ['left', '왼손'], ['classic', '양쪽']];
+function padsApply() { const r = $('run'); PADS.forEach(([k]) => r.classList.remove('pads-' + k)); r.classList.add('pads-' + (S.pads || 'right')); }
+const padsRow = () => `<div class="padsSet"><b>🎮 단추 배치</b><span class="seg">${PADS.map(([k, n]) => `<button data-pads="${k}" class="${(S.pads || 'right') === k ? 'on' : ''}">${n}</button>`).join('')}</span></div>`;
+function padsBind(root) { root.querySelectorAll('[data-pads]').forEach((b) => { b.onclick = () => { S.pads = b.dataset.pads; save(); padsApply(); sfx.tap(); root.querySelectorAll('[data-pads]').forEach((x) => x.classList.toggle('on', x === b)); }; }); }
 function openPause() {
   if (!$('modal').hidden) return;
   pauseRun(true);
-  modal(`<h2 class="ribbon">잠깐 쉬기</h2><p>왼쪽을 누르면 <b>점프</b>(두 번까지), 오른쪽을 꾹 누르면 <b>슬라이드</b>.<br>가운데 단추가 빛나면 <b>특수 스킬</b>!<br>문제가 나오면 정답 젤리를 톡!</p><div class="row"><button class="btn" id="mNo">그만두기</button><button class="btn gold" id="mYes">계속 달리기</button></div>`);
+  modal(`<h2 class="ribbon">잠깐 쉬기</h2><p><b>점프</b>는 두 번까지, <b>슬라이드</b>는 꾹, <b>대시</b>로 쑥!<br>스킬 단추가 빛나면 <b>특수 스킬</b>!<br>문제가 나오면 정답 젤리를 톡!</p><div class="row"><button class="btn" id="mNo">그만두기</button><button class="btn gold" id="mYes">계속 달리기</button></div>${padsRow()}`);
+  padsBind($('modalBody'));
   $('mYes').onclick = () => { closeModal(); pauseRun(false); };
   $('mNo').onclick = () => { closeModal(); stopRun(); lobby(); };
 }
