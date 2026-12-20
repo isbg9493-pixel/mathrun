@@ -13,7 +13,7 @@
 | `js/store.js` | 저장(이 기기 localStorage, 학생마다 `mathrun_save_{sid}`, v2), 예전 판(c01~c46) 친구를 보석으로 돌려주기, 출석·마을 뽑기·원정 티켓·특별한 친구 열림 |
 | `js/rig.js` + `js/rigs.js` + `assets/rig/rig*.webp` | 관절 친구 그리기(뼈대 공통). rigs.js·그림은 **`tools/rig_cut.py` 가 만든다(손으로 고치지 않기)** |
 | `js/engine.js` | 엔진 다리: `units(grade)` · `drill(unitId, sid, round)` · `check` · `pretty` |
-| `js/hub.js` | 체크보드(classcheck) 학급 로그인 · MKL 적립(`BANK_APP='mathrun'`) — 엔진의 `bank-client.js` 사용 |
+| `js/hub.js` | 체크보드(classcheck) 학급 로그인 · MKL 적립(`BANK_APP='mathrun'`) · 📒 단원 기록 `postRunLog`(체크보드 `applog/mathrun/{sid}/{단원}`, 엔진 bank-client v1.9 — 몽몽섬 교사 현황판이 읽음) — 엔진의 `bank-client.js` 사용 |
 | `js/rank.js` + `database.rules.json` | 이번 주 반 랭킹(선택). `config.js` 의 `RANK_FB` 가 비면 꺼짐 |
 | `js/boss.js` | 🐲 스테이지 보스 그리기(그림 파일 없이 캔버스 도형): 바위 거인·젤리 왕·문어 대왕·용·그림자 마왕 5종 × 색 |
 | `js/sfx.js` | 효과음(WebAudio, 파일 없음) |

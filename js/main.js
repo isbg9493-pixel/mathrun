@@ -6,7 +6,7 @@ import { RIGDATA, RIG_PAGES, RIG_SIZES, drawRig, poseRun, rigReady } from './rig
 const VQ = new URL(import.meta.url).search;   // 관절 친구 그림도 같은 ?v 로(캐시 섞임 막기)
 let rigLoaded = false; rigReady.then(() => { rigLoaded = true; });
 import { loadEngine, units, drill, pretty } from './engine.js';
-import { HUB, connect, login, hasPin, logout, balance, earnPass } from './hub.js';
+import { HUB, connect, login, hasPin, logout, balance, earnPass, postRunLog } from './hub.js';
 import { atlasReady, startRun, stopRun, pauseRun, bindControls } from './run.js';
 import { rankOn, postScore, topScores } from './rank.js';
 import { sfx, unlock, setSound } from './sfx.js';
@@ -480,6 +480,10 @@ async function result(unit, r, st) {
   S.stats.runs++; const newBest = !prac && r.score > S.stats.best; if (!prac) S.stats.best = Math.max(S.stats.best, r.score);
   save();
   if (rankOn() && !prac) postScore(HUB.name || '손님', S.stats.best, S.cur);
+  // 📒 선생님 현황판용 단원 기록(체크보드) — 별·통과·최고 점수·달린 수·이번 판 한 번에 맞힌 수·보스·다시 볼 문제
+  sg.bw = (sg.bw || 0) + (r.boss === 'win' ? 1 : 0); save();
+  postRunLog(unit.id, { s: sg.stars || 0, p: !!sg.pass, b: sg.best || 0, n: sg.plays || 0, ok: r.firstOk, t: r.total, bw: sg.bw, pr: !!prac, d: (() => { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); })(),
+    w: r.log.filter((l) => l && !l.first).map((l) => String(l.text).replace(/<[^>]+>/g, '').slice(0, 60) + ' → ' + l.answer).join(' / ').slice(0, 400) });
   let mkl = null; if (pass && !prac) mkl = await earnPass(unit.id, unit.title);
   // 🎫 원정 티켓: 그 단원의 마을 티켓(연습 모드는 없음). 처음 통과한 단원은 더 많이
   const vil = unit.vil || 'forest', first = pass && !sg.tixFirst;

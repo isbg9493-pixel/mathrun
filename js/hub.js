@@ -43,3 +43,10 @@ export async function earnPass(unitId, title) {
   try { return await HUB.hub.earn(BANK_APP, 1, ('🏃 ' + title + ' 드릴 통과').slice(0, 40), BANK_APP + ':' + unitId, { perDay: true }); }
   catch (e) { return { got: 0, reason: 'denied' }; }
 }
+
+// 📒 단원 기록 → 체크보드 applog/mathrun/{sid}/{단원}(엔진 bank-client v1.9 postLog) — 몽몽섬 교사 현황판 '원정 학습 현황'이 읽는다.
+// 손님·옛 엔진·옛 규칙이면 조용히 넘어감(게임은 그대로)
+export async function postRunLog(unitId, v) {
+  if (!HUB.hub || !HUB.sid || !HUB.hub.postLog) return false;
+  try { return await HUB.hub.postLog(BANK_APP, unitId, v); } catch (e) { return false; }
+}
