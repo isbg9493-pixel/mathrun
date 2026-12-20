@@ -14,7 +14,10 @@ const img = IMGS[0];
 
 const $ = (id) => document.getElementById(id);
 // 대시 단추(2026-12-20): 짧게 확 빨라지고 그동안 장애물을 부수며 지나감, 쿨타임 동안 단추가 차오름
-const DASH_T = 0.9, DASH_CD = 5, DASH_MUL = 1.9;
+// 대시 단추(광호 요청, 2026-12-20 두 번째): 속도만 올라감(무적 아님 — 부딪히면 다침), 꾹 눌러도 한 번, 쿨타임 1초
+const DASH_T = 0.7, DASH_CD = 1, DASH_MUL = 1.8;
+// 캐릭터 고유 스킬 = 무적 + 속성 이펙트 + 대시(빨라짐·장애물 부숨)를 SKILL_T 초 동안. 직업 효과(회복·방패·자석 등)는 그 위에 더해짐
+const SKILL_T = 4;
 const STRIDE = 78;   // 한 걸음에 달리는 거리(px) — 걸음마다 컷이 바뀌고 몸이 한 번 튄다
 const GRAV = 2600, JUMP1 = -900, JUMP2 = -800, PH = 92, PSLIDE = 44;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -178,8 +181,8 @@ function slide(on) { if (!G || G.paused) return; if (on && G.phase === 'run' && 
 // 💨 대시: 0.9초 동안 1.9배로 달리며 장애물을 부숨. 쿨타임 5초
 function dashGo() {
   if (!G || G.paused || G.phase !== 'run' || G.boostCd > 0 || G.leap) return;
-  if (G.boss) bossHit(BOSS.dash, PX + G.p.ox + 40, G.p.y - 50, '대시 베기!');
-  G.boostT = DASH_T; G.boostCd = DASH_CD; G.inv = Math.max(G.inv, DASH_T + 0.2); G.shake = 0.15;
+  if (G.boss && !(G.dashHitT > 0)) { G.dashHitT = 1.2; bossHit(BOSS.dash, PX + G.p.ox + 40, G.p.y - 50, '대시 베기!'); }   // 보스에게는 1.2초에 한 번만
+  G.boostT = DASH_T; G.boostCd = DASH_CD; G.shake = 0.12;
   sfx.slide();
   const p = G.p; for (let i = 0; i < 10; i++) part(PX + p.ox - 20, p.y - rnd(0, 60), rnd(-420, -200), rnd(-40, 40), rnd(0.2, 0.4), '#ffffff', rnd(3, 7));
 }
@@ -206,6 +209,9 @@ function useSkill() {
     G.flyT = j.v; G.inv = Math.max(G.inv, j.v + 1); p.ground = false; p.on = null; p.jumps = 1;
     for (let x = G.cam + PX + 160, i = 0; x < G.cam + PX + G.speed * j.v; x += 52, i++) addJelly(x, 232 + Math.sin(i / 3) * 26, i % 4 === 0 ? 'star' : 'coin');
   }
+  // 모든 친구 공통: 고유 스킬 동안 무적 + 속성 이펙트 꼬리 + 대시(빨라지고 장애물을 부숨)
+  const dur = j.kind === 'dash' ? j.v : j.kind === 'giant' || j.kind === 'fly' ? j.v : SKILL_T;
+  G.dashT = Math.max(G.dashT, dur); G.inv = Math.max(G.inv, dur + 0.3);
 }
 
 // ───────── 🔮 속성 스킬 이펙트(2026-12-20) ─────────
@@ -234,6 +240,11 @@ function wing(x, y, s, prog, cols, seed) {
     const cx = sx - len * 0.35, cy = sy + k * s * 0.95 * up * prog, ex = sx - len, ey = sy + k * s * (0.45 + 0.35 * h2) * up * prog;
     streak(sx, sy, cx, cy, ex, ey, s * (0.035 + 0.075 * h2), cols);
   }
+}
+function skillFxAt(x, y) {
+  const el = G.el;
+  G.efx.push({ k: 'wing', x: x + 20, y, t: 0, life: 0.7, s: 220, seed: Math.random() * 10 });
+  for (let i = 0; i < 14; i++) { const a = rnd(0, 6.28), v = rnd(140, 380); G.efx.push({ k: el.p, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 200, t: 0, life: rnd(0.4, 0.8), s: rnd(6, 12), r: 0, vr: rnd(-8, 8) }); }
 }
 function skillFx() {
   const el = G.el, p = G.p, x = PX + 30, y = p.y - 56;
@@ -307,10 +318,15 @@ function speedLines(t) {
 // ───────── 🐲 스테이지 보스(2026-12-20) ─────────
 // 마지막 문제를 풀면 결승선 앞에 보스가 나타난다. 한 번에 맞힌 문제마다 '정답 파워'로 먼저 깎이고(공부가 곧 힘),
 // 빛나는 공격 구슬을 먹거나 대시·특수 스킬로 때린다. 보스가 쏘는 공: 낮은 공은 점프, 높은 공은 슬라이드로 피함.
-// BOSS.time 초 안에 못 이겨도 벌은 없다 — 보스가 도망가고 그대로 결승선(조금 덜 받을 뿐)
+// 마지막 BOSS.qs 문제는 보스와 싸우며 푸는 공격 문제. 다 풀고 BOSS.after 초 안에 못 이겨도 벌은 없다 — 보스가 도망가고 결승선(조금 덜 받을 뿐)
+function goalNow() {
+  if (G.goal) return;
+  for (let i = 0; i < 16; i++) addJelly(G.cam + W + 60 + i * 50, 40 + Math.abs(Math.sin(i / 2.5)) * 130, i % 3 ? 'coin' : 'star');
+  G.goal = { x: G.cam + W + 900 }; G.spawnX = 1e12;
+}
 function startBoss() {
   const th = THEMES[G.theme], d = BOSSES[th.id] || BOSSES.forest;
-  G.boss = { ...d, el: ELEMENTS[d.el] || ELEMENTS.fire, s: Math.min(1, (GY - 40) / 330), hp: 1, x: W + 260, tx: W - 200, t: 0, atkT: 3.2, wind: 0, hitT: 0, state: 'in', timer: BOSS.time, charged: false };
+  G.boss = { ...d, el: ELEMENTS[d.el] || ELEMENTS.fire, s: Math.min(1, (GY - 40) / 330), hp: 1, x: W + 260, tx: W - 200, t: 0, atkT: 3.2, wind: 0, hitT: 0, state: 'in', timer: 1e9, charged: false };
   G.bshots = []; G.orbT = 1.5;
   G.objs = G.objs.filter((o) => !(o.k === 'obs' || o.k === 'hang') || o.x - G.cam < PX);   // 앞 장애물은 치움
   floatText(W / 2, H * 0.32, '보스 등장!', '#ff8fab', 50); floatText(W / 2, H * 0.32 + 46, d.name, '#fff', 30);
@@ -330,13 +346,14 @@ function bossDown() {
   G.score += BOSS.score; G.coins += BOSS.coins; sfx.win(); G.flash = 0.5; G.flashC = b.el.c[2]; G.shake = 0.6;
   floatText(W / 2, H * 0.34, '보스를 물리쳤다!', '#ffe066', 48); floatText(W / 2, H * 0.34 + 44, '코인 +' + BOSS.coins, '#ffd43b', 30);
   for (let i = 0; i < 18; i++) addJelly(G.cam + W + 40 + i * 44, 40 + Math.abs(Math.sin(i / 2.5)) * 150, i % 3 ? 'coin' : 'star');
-  G.goal = { x: G.cam + W + 1000 };
+  if (G.qi >= G.qs.length) G.goal = { x: G.cam + W + 1000 };
+  else { G.spawnX = G.cam + W + 900; G.nextAsk = Math.max(G.nextAsk, 3.5); }   // 남은 문제는 그대로 이어서
 }
 function bossFlee() {
   const b = G.boss; b.state = 'flee'; G.bossRan = true; G.bshots = [];
   G.coins += BOSS.runCoins;
   floatText(W / 2, H * 0.34, b.name + '이(가) 도망갔어요!', '#fff', 36); floatText(W / 2, H * 0.34 + 40, '다음엔 꼭 물리쳐요! 코인 +' + BOSS.runCoins, '#ffd43b', 26);
-  G.goal = { x: G.cam + W + 700 };
+  goalNow();
 }
 function bossTick(dt) {
   const b = G.boss; if (!b) return;
@@ -353,7 +370,7 @@ function bossTick(dt) {
   if (b.state === 'dead') { b.deadT += dt; if (Math.random() < 0.6) burst(b.x + rnd(-120, 80) * b.s, GY - rnd(30, 280) * b.s, pick([b.el.c[1], b.el.c[2], '#fff']), 6); if (b.deadT > 1.6) G.boss = null; return; }
   if (b.state === 'flee') { b.x += 420 * dt; if (b.x > W + 400) G.boss = null; return; }
   // 싸움
-  b.timer -= dt; if (b.timer <= 0) return bossFlee();
+  if (b.timer < 1e8) { b.timer -= dt; if (b.timer <= 0) return bossFlee(); }
   b.atkT -= dt; b.wind = clamp(1 - b.atkT / 0.7, 0, 1);
   if (b.atkT <= 0) {
     const high = Math.random() < 0.45;
@@ -369,7 +386,7 @@ function bossTick(dt) {
     s.t += dt; s.x -= 560 * dt;
     if (!s.dead && Math.abs(s.x - px) < 34 && p.y > s.y - 22 && p.y - ph < s.y + 22) {
       s.dead = true;
-      if (G.inv > 0 || G.dashT > 0 || G.boostT > 0 || G.giantT > 0) { burst(s.x, s.y, '#fff', 10); }
+      if (G.inv > 0 || G.dashT > 0 || G.giantT > 0) { burst(s.x, s.y, '#fff', 10); }
       else hurt({});
     }
     if (s.x < -60) s.dead = true;
@@ -398,7 +415,7 @@ function drawBossLayer(t) {
     const g = ctx.createLinearGradient(bx, 0, bx + bw, 0); g.addColorStop(0, b.el.c[0]); g.addColorStop(1, b.el.c[1]);
     ctx.fillStyle = g; ctx.fillRect(bx, by, bw * b.hp, 18);
     ctx.font = '900 16px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#2b1747';
-    const lab = '🐲 ' + b.name + '  ·  ⏱ ' + Math.max(0, Math.ceil(b.timer));
+    const left = G.qs.length - G.qi, lab = '🐲 ' + b.name + '  ·  ' + (b.timer < 1e8 ? '⏱ ' + Math.max(0, Math.ceil(b.timer)) : '공격 문제 ' + left + '개');
     ctx.strokeText(lab, W / 2, by + 15); ctx.fillStyle = '#fff'; ctx.fillText(lab, W / 2, by + 15);
   }
 }
@@ -511,6 +528,8 @@ function judge(op, btn, tx, ty) {
     }
     burst(tx, ty - 40, pick(RAINBOW), 22); burst(tx, ty - 40, '#fff', 10);
     sfx.ok(); G.flash = 0.25;
+    // 🐲 보스 공격 문제: 맞히면 정답 공격(한 번에 맞히면 더 세게). 틀려도 벌은 없음
+    if (G.boss && G.boss.state === 'fight') { const b = G.boss; skillFxAt(tx, ty - 30); bossHit(first ? BOSS.q1 : BOSS.q2, tx, ty - 30, first ? '정답 공격!' : '알아냈다! 공격!'); b.hitT = 0.5; G.shake = 0.3; }
     setTimeout(endAsk, 850);
   } else {
     G.tries++; G.combo = 0;
@@ -530,12 +549,20 @@ function endAsk() {
   $('qcard').classList.remove('show'); $('answers').classList.remove('show');
   G.qi++; G.busy = false; G.inv = Math.max(G.inv, 1.2);
   G.spawnX = Math.max(G.spawnX, G.cam + W + 80);
-  if (G.qi >= G.qs.length) {            // 마지막 문제 → 🐲 보스 → 결승선
+  const bossAt = G.qs.length - Math.min(BOSS.qs, G.qs.length - 1);   // 이 문제 수를 풀면 보스 등장(남은 문제는 보스와 싸우며 품)
+  if (G.qi >= G.qs.length) {            // 마지막 문제
     G.phase = 'run'; G.nextAsk = 1e9; G.spawnX = 1e12;
+    if (G.boss && G.boss.state === 'fight') { G.boss.timer = BOSS.after; floatText(W / 2, H * 0.3, '마지막 힘! 구슬과 대시로 마무리!', '#ffe066', 28); }
+    else if (!G.boss && !G.bossWin && !G.bossRan) startBoss();
+    if (!G.boss || G.boss.state !== 'fight') goalNow();
+  } else if (G.qi === bossAt && !G.boss && !G.bossWin) {   // 🐲 보스 등장 — 남은 문제가 공격 문제
+    G.phase = 'run'; G.spawnX = 1e12; G.nextAsk = 4.2;
     startBoss();
   } else {
-    G.phase = 'run'; G.nextAsk = rnd(6.5, 8.5);
-    if (G.done % 3 === 0) { G.objs.push({ k: 'portal', x: G.cam + W + 260, up: 0 }); G.spawnX = Math.max(G.spawnX, G.cam + W + 520); }
+    G.phase = 'run'; G.nextAsk = G.boss ? rnd(3.2, 4.2) : rnd(6.5, 8.5);
+    if (G.boss) G.spawnX = 1e12;
+    else if (G.done % 3 === 0) { G.objs.push({ k: 'portal', x: G.cam + W + 260, up: 0 }); G.spawnX = Math.max(G.spawnX, G.cam + W + 520); }
+    if (!G.boss && G.qi > bossAt) G.spawnX = Math.max(G.spawnX, G.cam + W + 80);
   }
   if (G.feverWait) { G.feverWait = false; startFever(); }
 }
@@ -550,8 +577,9 @@ function update(dt) {
   const p = G.p, st = G.st;
   const run = G.phase === 'run';
   if (G.boostCd > 0) G.boostCd -= dt;
+  if (G.dashHitT > 0) G.dashHitT -= dt;
   if (G.boostT > 0) { G.boostT -= dt; if (G.phase !== 'run') G.boostT = 0; }
-  const fever = G.feverT > 0, boost = G.boostT > 0, dash = G.dashT > 0 || boost;
+  const fever = G.feverT > 0, boost = G.boostT > 0, dash = G.dashT > 0;   // dash = 스킬 돌진(무적·부숨). boost = 대시 단추(빠르기만)
   const target = G.phase === 'ask' || G.phase === 'down' ? 0.08 : G.phase === 'win' ? 0.35 : (fever ? 1.35 : 1) * (G.dashT > 0 ? 1.5 : 1) * (boost ? DASH_MUL : 1);
   G.ts += (target - G.ts) * Math.min(1, dt * 6);
   const wdt = dt * G.ts;
@@ -717,7 +745,7 @@ function hud() {
   const on = G.feverT > 0; if (hudPrev.fon !== on) { hudPrev.fon = on; $('feverBar').classList.toggle('on', on); }
   const items = (G.shields > 0 ? '🛡️' + (G.shields > 1 ? '×' + G.shields : '') + ' ' : '') + (G.magnetT > 0 ? '🧲 ' : '') + (G.dashT > 0 ? '⚡ ' : '');
   setTxt('hudItems', items);
-  const dc = G.boostCd > 0 ? Math.round((1 - G.boostCd / DASH_CD) * 100) : 100;
+  const dc = G.boostCd > 0 && DASH_CD > 0 ? Math.round((1 - G.boostCd / DASH_CD) * 100) : 100;
   if (hudPrev.dc !== dc) { hudPrev.dc = dc; const b = $('btnDash'); b.style.setProperty('--cd', dc + '%'); b.classList.toggle('ready', dc >= 100); }
   const s = Math.round(G.sp); if (hudPrev.sp !== s) { hudPrev.sp = s; $('skillFill').style.height = s + '%'; $('btnSkill').classList.toggle('ready', s >= 100); }
 }

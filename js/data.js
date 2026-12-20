@@ -64,7 +64,7 @@ export const skillVal = (ch, lv, star) => {
 
 // 직업 — 달리는 중 게이지가 차면 쓰는 특수 스킬(가운데 아래 단추). kind 는 run.js 의 useSkill 이 읽는다
 export const JOBS = {
-  knight: { name: '기사',     skill: '방패 돌진',   text: '4초 동안 돌진! 장애물을 모두 부숴요',            kind: 'dash',    v: 4,  icon: 'u25' },
+  knight: { name: '기사',     skill: '방패 돌진',   text: '장애물을 모두 부수며 돌진해요',            kind: 'dash',    v: 4,  icon: 'u25' },
   mage:   { name: '마법사',   skill: '별 마법',     text: '앞에 있는 장애물을 모두 별로 바꿔요',             kind: 'convert', v: 0,  icon: 'u17' },
   archer: { name: '궁수',     skill: '꿰뚫는 화살', text: '장애물을 쏘아 없애고 6초 동안 젤리를 끌어와요',   kind: 'burst',   v: 6,  icon: 'u15' },
   rogue:  { name: '닌자',     skill: '분신술',      text: '분신 2개가 부딪힘을 대신 막아 줘요',              kind: 'shield',  v: 2,  icon: 'u26' },
@@ -230,7 +230,14 @@ export const BOSSES = {
   snow:    { name: '눈보라 용 서리', type: 'dragon', el: 'ice',     pal: { a: '#e3f1ff', b: '#8db6e0', c: '#ffffff', e: '#4dabf7', y: '#bfe1ff' } },
   night:   { name: '그림자 마왕 쉿쉿', type: 'lich', el: 'dark',    pal: { a: '#3c3a7a', b: '#1f1d4a', c: '#8c84e8', e: '#9b6bff' } },
 };
-export const BOSS = { time: 20, charge: 0.06, orb: 0.07, dash: 0.08, skill: 0.25, coins: 120, score: 3000, runCoins: 40 };
+// 보스 밸런스: 마지막 qs(3)문제는 보스와 싸우며 푸는 '공격 문제'. 앞에서 한 번에 맞힌 문제마다 charge 만큼 먼저 깎고,
+// 공격 문제는 한 번에 맞히면 q1, 다시 풀어 맞히면 q2. 구슬 orb · 대시 dash(1.2초에 한 번) · 특수 스킬 skill.
+// 공격 문제를 다 풀고도 남으면 after 초 동안 더 싸우고, 못 이기면 벌 없이 보스가 도망감
+export const BOSS = { qs: 3, charge: 0.05, q1: 0.22, q2: 0.12, orb: 0.05, dash: 0.04, skill: 0.2, after: 10, coins: 120, score: 3000, runCoins: 40 };
+
+// 🎓 학년 돌파(2026-12-20): 우리 반 학년(손님은 1학년)까지는 열려 있고, 그 위 학년은 보석으로 하나씩 연다.
+// 보석은 단원을 처음 통과할 때 passGem, 새 별마다 2개(result). cost = 다음 학년 하나 여는 데 드는 보석
+export const GRADE_UP = { cost: 30, passGem: 5 };
 
 // 오늘의 미션 (날마다 처음부터)
 export const MISSIONS = [

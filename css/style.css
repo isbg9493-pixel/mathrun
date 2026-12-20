@@ -131,7 +131,7 @@ b, strong { font-weight: 800; }
 /* ───── 창: 밤하늘 위로 끌어올린 종이 서랍 ───── */
 #page .bar { padding-bottom: 14px; }
 .sheet { flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; background: var(--cloud); border-top: 4px solid var(--ink); border-radius: 34px 34px 0 0; box-shadow: 0 -6px 0 rgba(0, 0, 0, .18); padding: 22px 18px calc(28px + var(--sab)); }
-.sheet > * { max-width: 940px; margin-left: auto; margin-right: auto; }
+.sheet > * { max-width: 940px; margin-left: auto !important; margin-right: auto !important; }   /* 넓은 화면에서 모든 칸을 가운데로(각 칸의 margin 이 덮어써 왼쪽으로 쏠렸었음) */
 .hint { color: var(--mute); text-align: center; font-size: .95rem; }
 .sheet h3 { font-family: var(--fd); font-weight: 400; font-size: 1.25rem; margin: 22px 4px 10px; }
 
@@ -377,3 +377,12 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
 @media (max-height: 460px) { .pad.dash { right: calc(18px + 112px + 14px); bottom: calc(16px + var(--sab)); } }
 .bossLine { text-align: center; margin: 6px auto; font-weight: 800; color: #5f3dc4; }
 .bossLine.win { color: #c2185b; font-size: 17px; }
+/* 🎓 학년 돌파 */
+.tabs button.locked { opacity: .55; }
+.gradeUp { display: flex; align-items: center; gap: 12px; margin: 6px 0 4px; padding: 10px 14px; background: #fff; border: 3px solid var(--ink); border-radius: 18px; box-shadow: 0 4px 0 var(--ink); }
+.gradeUp > span { flex: 1; min-width: 0; font-weight: 800; }
+.gradeUp .bar { display: block; height: 10px; margin: 6px 0 4px; border-radius: 99px; background: var(--lilac); border: 2px solid var(--ink); overflow: hidden; }
+.gradeUp .bar b { display: block; height: 100%; background: linear-gradient(90deg, #74c0fc, #b197fc); }
+.gradeUp small { display: block; color: var(--mute); font-weight: 600; }
+.gradeUp .btn[disabled] { opacity: .45; filter: grayscale(1); }
+.center.big { font-size: 64px; margin: 4px 0; }
