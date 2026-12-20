@@ -3,6 +3,7 @@ import { ATLAS, PAGES as IMG_PAGES, SIZES, STEP } from './atlas.js';
 import { CHARS, CHAR, JOBS, FAMS, FAM_FX, famTier, famCount, MAX_STAR, starCost, starFx, starText, face, RAR, SKILLS, skillVal, STARTERS, MAX_LV, lvCost, VILLAGES, villageOf, UNLOCKS, GACHA_RATE, TIX_PASS, TIX_FIRST, TIX_DAY_UNIT, UPS, upCost, MAX_UP, PETS, PET, PET_MAX, PET_EGG, petVal, petCheer, petGift, petGem, THEMES, PASS_OK, CONTINUE_COST } from './data.js';
 import { S, load, save, give, pay, attend, addChar, starOf, starUp, rollGacha, missionState, missionDot, rollDay, unlocked, villageHave, earnTix, tixAll, rollPet } from './store.js';
 import { RIGDATA, RIG_PAGES, RIG_SIZES, drawRig, poseRun, rigReady } from './rig.js';
+const VQ = new URL(import.meta.url).search;   // 관절 친구 그림도 같은 ?v 로(캐시 섞임 막기)
 let rigLoaded = false; rigReady.then(() => { rigLoaded = true; });
 import { loadEngine, units, drill, pretty } from './engine.js';
 import { HUB, connect, login, hasPin, logout, balance, earnPass } from './hub.js';
@@ -19,7 +20,7 @@ function sprStyle(name, h, maxW) {
   // 관절 친구 이름(m01…)이면 시트의 달리기 완성 그림, 아니면 아틀라스 조각
   const R = RIGDATA[name], a = R ? R.p.run : ATLAS[name]; if (!a) return '';
   let s = h / a[3]; if (maxW && a[2] * s > maxW) s = maxW / a[2];
-  const pg = (R ? RIG_SIZES : SIZES)[a[4] || 0], src = (R ? RIG_PAGES : IMG_PAGES)[a[4] || 0];
+  const pg = (R ? RIG_SIZES : SIZES)[a[4] || 0], src = (R ? RIG_PAGES : IMG_PAGES)[a[4] || 0] + (R ? VQ : "");
   return `width:${a[2] * s}px;height:${a[3] * s}px;background-image:url(${src});background-size:${pg[0] * s}px ${pg[1] * s}px;background-position:${-a[0] * s}px ${-a[1] * s}px`;
 }
 const sp = (name, h, maxW, cls = '') => `<i class="spr ${cls}" style="${sprStyle(name, h, maxW)}"></i>`;

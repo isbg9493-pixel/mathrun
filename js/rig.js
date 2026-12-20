@@ -8,7 +8,9 @@
 import { RIGDATA, RIG_PAGES, RIG_SIZES } from './rigs.js';
 
 const D = Math.PI / 180;
-const imgs = RIG_PAGES.map((src) => { const i = new Image(); i.src = src; return i; });
+// 그림도 이 모듈과 같은 ?v 로 부른다(새 rigs.js 좌표 + 예전 그림 캐시가 섞이면 엉뚱한 조각이 그려짐)
+const VQ = new URL(import.meta.url).search;
+const imgs = RIG_PAGES.map((src) => { const i = new Image(); i.src = src + VQ; return i; });
 export const rigReady = Promise.all(imgs.map((i) => new Promise((r) => { if (i.complete) r(); else { i.onload = r; i.onerror = r; } })));
 export const hasRig = (id) => !!RIGDATA[id];
 export { RIG_PAGES, RIG_SIZES, RIGDATA };

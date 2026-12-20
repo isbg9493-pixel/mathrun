@@ -20,7 +20,7 @@
 | `tools/slice.py` + `tools/upscale.py` | 시트 → 자르기 → 담기. `python3 tools/slice.py 모음.png 1차달리기.png 2차달리기·슬라이드.png 3차계열18명.png` (같은 친구는 뒤 시트가 이김, 원본 시트는 `_work/sheet1~4.png` 에 두고 씀 — 저장소엔 안 올림). 달리기·슬라이드 컷은 **EDSR ×2 초해상도**(OpenCV dnn_superres, 모델 `_work/EDSR_x2.pb`, 결과 캐시 `_work/sr` — 처음엔 312칸에 약 17분, 그 뒤엔 몇 초) → 테두리 흰 번짐 빼기(배경색을 덜어 내는 색 되돌리기) → 줄마다 같은 틀 → 키 240px |
 | `fonts/` | 자체 호스팅 글꼴: `display.woff2`(Bagel Fat One — 제목·단추·숫자) · `body.woff2`(Pretendard 가변 — 문제·설명). 둘 다 KS X 1001 한글 2350자 + 기호로 잘라 넣음(pyftsubset). 드문 글자는 기기 글꼴로 보인다. 라이선스 파일 함께 |
 
-빌드 도구 없음. 고쳐서 푸시하면 GitHub Pages 에 그대로 올라간다. js/css 를 고치면 `index.html` 의 `?v=` 값을 올린다.
+빌드 도구 없음. 고쳐서 푸시하면 GitHub Pages 에 그대로 올라간다. js/css 를 고치면 `index.html` 의 `?v=` 값을 **모두** 올린다(`sed -i 's/옛값/새값/g' index.html`). `index.html` 의 importmap 이 모든 js 모듈에 같은 ?v 를 붙이고(새 모듈을 만들면 여기에도 한 줄), 관절 그림은 rig.js·main.js 가 자기 ?v 를 그대로 붙여 부른다 — 예전엔 main.js 만 ?v 가 있어 rig.js 등은 아이패드에 옛것이 남아 고친 게 안 보였다(2026-12-20).
 
 ## 2. 꼭 지킬 것
 1. **문제를 여기서 만들지 않는다.** 엔진 `drillSet` 이 준 10문제를 순서대로만 쓴다. 보기(`options`)가 없는 문제는 뺀다.
