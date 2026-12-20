@@ -9,7 +9,7 @@ from scipy import ndimage as ndi
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SC = 0.45                     # 시트 1752px → 게임 그림 배율
 TARGET_PAGE = 2048
-HX, HY, TN = 0.42, 0.02, 0.30
+TN = 0.12   # 몸통 목: 어깨선(sh)과 몸통 위 12% 중 낮은 곳 — 머리의 잘린 목이 몸통의 목 밑동을 덮도록
 BACK = {'16'}   # 꼬리 자리에 '등 가시'가 그려진 시트(고슴도치) → 꼬리 대신 몸통 등에 붙인다   # 머리 목뼈 가로 위치(머리 폭 비율)·턱에서 올림·몸통 목 높이
 
 def mask(im):
@@ -145,24 +145,67 @@ def bbox_alpha(a):
 def rowmid(a, y):
     r = np.nonzero(a[int(y), :, 3] > 128)[0]; return (r.min() + r.max()) / 2 if len(r) else a.shape[1] / 2
 
+def head_neck(hd):
+    """머리 그림의 '잘린 목' 자리 = 아래 가장자리가 평평하게 잘린 가장 긴 구간의 가운데(2026-12-20).
+    시트 머리는 목 밑동이 수평으로 잘려 있다(토끼·스라소니·늑대·펭귄 모두). 가장 낮은 점(뒷머리 털·갈기)이나
+    폭 비율로 잡으면 귀·갈기 때문에 목이 머리 뒤쪽에 꽂혀 얼굴이 앞으로 어긋나거나(토끼) 뒤로 넘어갔다(스라소니·늑대)."""
+    al = hd[..., 3] > 128; h, w = al.shape
+    bot = np.array([np.nonzero(al[:, x])[0][-1] if al[:, x].any() else -1 for x in range(w)])
+    fill = al.sum(0); full = fill >= fill.max() * 0.6   # 머리 덩어리 아래(귀·코·긴 코끝 아래는 가늘다)
+    tol = max(2, h * 0.012); best = None; x = 0
+    while x < w:
+        if bot[x] < 0: x += 1; continue
+        x2 = x
+        while x2 + 1 < w and bot[x2 + 1] >= 0 and abs(bot[x2 + 1] - bot[x]) <= tol: x2 += 1
+        L = x2 - x + 1; cx = (x + x2) / 2
+        # 너무 위(턱 밑 털 끝 등)·맨 왼쪽(뒷머리)·맨 오른쪽(코끝)은 빼고, 아래쪽 절반에 있는 평평한 구간만
+        # 목은 머리 폭의 40~75% 사이에 있다: 그보다 뒤(왼쪽)는 뒷머리 털·갈기, 앞은 턱·주둥이 — 그 안에서 가장 낮은 평평한 곳
+        if bot[x] > h * 0.6 and w * 0.4 < cx < w * 0.75 and full[x:x2 + 1].mean() > 0.7:
+            # 잘린 목은 턱·주둥이 아래 평평한 곳보다 더 아래에 있다(캥거루는 주둥이 아래가 더 길고 평평했음) → 낮은 곳 먼저
+            score = bot[x] + L * 0.15
+            if L >= w * 0.05 and (best is None or score > best[0]): best = (score, cx, bot[x], L)
+        x = x2 + 1
+    if best is None or best[3] < w * 0.05:   # 평평한 목이 없으면(드묾) 예전처럼 머리 폭 42% · 가장 낮은 줄
+        ys = np.nonzero(al.any(1))[0]; return (w * 0.42, ys[-1] - h * 0.05)
+    return (best[1], best[2] - h * 0.02)
+
+def torso_neck(to):
+    """몸통 그림의 '목 밑동' = 위 가장자리가 평평하게 잘린 구간(2026-12-20). 그 가운데 x, 그리고 그 아래로 내려가며
+    몸통 폭이 목 폭의 2.2배가 되는 줄(어깨선) = 머리의 잘린 목이 닿을 높이.
+    맨 위 줄 가운데로 잡으면 화살통(스라소니)·옷깃 때문에 목이 옆으로 비켜 머리가 앞으로 떠 보였다(캥거루·스라소니)."""
+    al = to[..., 3] > 128; h, w = al.shape
+    top = np.array([np.nonzero(al[:, x])[0][0] if al[:, x].any() else h for x in range(w)])
+    tol = max(2, h * 0.015); best = None; x = 0
+    while x < w:
+        if top[x] >= h: x += 1; continue
+        x2 = x
+        while x2 + 1 < w and top[x2 + 1] < h and abs(top[x2 + 1] - top[x]) <= tol: x2 += 1
+        L = x2 - x + 1; cx = (x + x2) / 2
+        if top[x] < h * 0.35 and w * 0.3 < cx < w * 0.85 and L > w * 0.08:
+            score = L - top[x] * 0.3
+            if best is None or score > best[0]: best = (score, cx, top[x], L)
+        x = x2 + 1
+    if best is None: return None
+    _, cx, ty, L = best
+    y = int(ty)
+    while y < h * 0.5:
+        r = np.nonzero(al[y])[0]
+        if len(r) and r.max() - r.min() > L * 2.2: break
+        y += 1
+    return (cx, max(y, ty + h * 0.08))
+
 def rig_points(P):
     """부위마다 관절(pivot)·끝(tip)·붙는 자리(at, 부모 그림 좌표) — 시트 좌표(배율 전)"""
     R = {}
     hd = P['head']; h, w = hd.shape[:2]
-    # 목 자리(2026-12-20): 머리 그림의 '가장 낮은 점'은 대개 뒷머리 털·갈기라서 거기를 목에 꽂으면
-    # 뒷머리가 목 노릇을 하고 얼굴은 잘린 채 떠 보였다(늑대). → 얼굴 쪽(오른쪽 절반)의 가장 낮은 점 = 턱을 찾고,
-    # 머리뼈 가운데 아래(가로 HX) · 턱 높이에서 조금 위를 목뼈 끝으로 삼는다. 뒷머리 털은 몸통 등 위로 자연스럽게 덮인다.
-    al = hd[..., 3] > 128; cols = np.nonzero(al.any(0))[0]; x0h, x1h = cols[0], cols[-1]
-    xs_face = np.arange(int(x0h + (x1h - x0h) * 0.55), x1h + 1)
-    chin = max(np.nonzero(al[:, x])[0][-1] for x in xs_face if al[:, x].any())
-    R['head'] = dict(pivot=(x0h + (x1h - x0h) * HX, chin - h * HY))
+    R['head'] = dict(pivot=head_neck(hd))
     to = P['torso']; h, w = to.shape[:2]
     ty = np.nonzero(to[..., 3].max(1) > 128)[0][0]
     # 몸통 쪽 목: 몸통 그림 맨 위(목 밑동) 가운데에서 조금 아래 — 턱이 어깨선 바로 위에 오도록
     # 어깨선 = 위에서부터 몸통 폭이 가장 넓은 폭의 75%가 되는 첫 줄. 그 위(목 밑동·옷깃 구멍)는 머리가 덮어야
     # 해서, 턱을 어깨선에 맞춘다(토끼는 옷깃 구멍이 보여 머리가 떠 보였다). 적어도 TN 만큼은 내림
     wid = (to[..., 3] > 128).sum(1); sh = int(np.nonzero(wid >= wid.max() * 0.75)[0][0])
-    neck = (rowmid(to, ty + h * 0.06), max(ty + h * TN, sh))
+    neck = torso_neck(to) or (rowmid(to, ty + h * 0.06), max(ty + h * TN, sh))
     R['torso'] = dict(pivot=(rowmid(to, h * 0.9), h * 0.9), neck=neck, shF=(w * 0.68, h * 0.3), shB=(w * 0.32, h * 0.33))
     pe = P['pelvis']; h, w = pe.shape[:2]
     R['pelvis'] = dict(pivot=(w * 0.5, h * 0.2), torso=(w * 0.5, h * 0.17), hipF=(w * 0.6, h * 0.58), hipB=(w * 0.38, h * 0.58), tail=(w * 0.12, h * 0.38))

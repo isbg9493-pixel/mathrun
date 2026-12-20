@@ -149,7 +149,7 @@ export function poseRun(t, k = 1) {
   const fua = arm(sw), bua = arm(-sw);
   return {
     _lift: -L * 30 * k, _sq: (0.045 - L * 0.07) * k,
-    pelvis: mix(7, 0), torso: mix(9 + 3 * L, 0), head: mix(-9 - 3 * L, 0),
+    pelvis: mix(7, 0), torso: mix(9 + 3 * L, 0), head: mix(-6 - 2 * L, 0),
     scarf: -14 + 10 * Math.sin(t * Math.PI * 4), tail: -12 + 16 * Math.sin((t - 0.2) * Math.PI * 4),
     fthigh: mix(cyc(LEG, t, 1), 90), fcalf: mix(cyc(LEG, t, 2), 92),
     bthigh: mix(cyc(LEG, t + 0.5, 1), 90), bcalf: mix(cyc(LEG, t + 0.5, 2), 92),
