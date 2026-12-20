@@ -12,6 +12,8 @@ export const atlasReady = Promise.all([rigReady, ...IMGS.map((i) => new Promise(
 const img = IMGS[0];
 
 const $ = (id) => document.getElementById(id);
+// 대시 단추(2026-12-20): 짧게 확 빨라지고 그동안 장애물을 부수며 지나감, 쿨타임 동안 단추가 차오름
+const DASH_T = 0.9, DASH_CD = 5, DASH_MUL = 1.9;
 const STRIDE = 78;   // 한 걸음에 달리는 거리(px) — 걸음마다 컷이 바뀌고 몸이 한 번 튄다
 const GRAV = 2600, JUMP1 = -900, JUMP2 = -800, PH = 92, PSLIDE = 44;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -139,7 +141,7 @@ export function startRun(o) {
     feverN: 0, feverT: 0, fevers: 0, feverWait: false, magnetT: 0, dashT: 0, shields: st.shields, inv: 0,
     nextAsk: 4.5, theme: o.themeIdx % THEMES.length, flash: 0, shake: 0, revived: false, contUsed: false,
     p: { y: GY, vy: 0, ground: true, jumps: 0, slide: false, ox: 0, land: 0, pety: GY }, leap: null, goal: null, paused: false, ended: false,
-    tries: 0, askT: 0, busy: false, efx: [], el: ELEMENTS[o.el] || ELEMENTS.light, sp: st.sp0 || 0, flyT: 0, giantT: 0, skills: 0,
+    tries: 0, askT: 0, busy: false, efx: [], boostT: 0, boostCd: 0, lines: [], el: ELEMENTS[o.el] || ELEMENTS.light, sp: st.sp0 || 0, flyT: 0, giantT: 0, skills: 0,
   };
   const jb = o.job; $('skillName').textContent = jb ? jb.skill : '';
   if (jb && o.paintIcon) o.paintIcon($('skillIcon'), jb.icon);
@@ -172,6 +174,13 @@ function jump() {
 }
 function slide(on) { if (!G || G.paused) return; if (on && G.phase === 'run' && !G.p.slide) sfx.slide(); G.p.wantSlide = !!on; }
 
+// 💨 대시: 0.9초 동안 1.9배로 달리며 장애물을 부숨. 쿨타임 5초
+function dashGo() {
+  if (!G || G.paused || G.phase !== 'run' || G.boostCd > 0 || G.leap) return;
+  G.boostT = DASH_T; G.boostCd = DASH_CD; G.inv = Math.max(G.inv, DASH_T + 0.2); G.shake = 0.15;
+  sfx.slide();
+  const p = G.p; for (let i = 0; i < 10; i++) part(PX + p.ox - 20, p.y - rnd(0, 60), rnd(-420, -200), rnd(-40, 40), rnd(0.2, 0.4), '#ffffff', rnd(3, 7));
+}
 // 직업 특수 스킬
 function useSkill() {
   if (!G || G.paused || G.phase !== 'run' || G.sp < 100 || !G.o.job) return;
@@ -268,6 +277,29 @@ function drawEfx(t, back) {
   }
 }
 
+// 💨 속도선(2026-12-20, 속도감): 화면을 가로지르는 가는 흰 줄. 평소엔 몇 줄만 은은하게, 대시·돌진·피버 땐 많이·길게·진하게
+function speedLines(t) {
+  if (G.phase !== 'run' && G.phase !== 'win') return;
+  const v = G.speed * G.ts, hard = G.boostT > 0 || G.dashT > 0 || G.feverT > 0;
+  const want = hard ? 34 : v > 420 ? 8 : 4;
+  while (G.lines.length < want) G.lines.push({ x: W + rnd(0, W), y: rnd(20, GY - 10), l: rnd(60, 220), w: rnd(1.5, 4) });
+  if (G.lines.length > want) G.lines.length = want;
+  ctx.save(); ctx.lineCap = 'round';
+  for (const L of G.lines) {
+    L.x -= v * (hard ? 3.2 : 1.6) / 60;
+    if (L.x + L.l < -20) { L.x = W + rnd(0, 200); L.y = rnd(20, GY - 10); L.l = rnd(60, 220) * (hard ? 1.6 : 1); }
+    const g = ctx.createLinearGradient(L.x, 0, L.x + L.l, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, hard ? 'rgba(255,255,255,.75)' : 'rgba(255,255,255,.35)');
+    ctx.strokeStyle = g; ctx.lineWidth = L.w; ctx.beginPath(); ctx.moveTo(L.x, L.y); ctx.lineTo(L.x + L.l, L.y); ctx.stroke();
+  }
+  if (G.boostT > 0) {   // 대시: 화면 가장자리가 안쪽으로 모이는 집중선
+    const cx = PX + G.p.ox + 60, cy = G.p.y - 50;
+    ctx.globalAlpha = Math.min(1, G.boostT * 2) * 0.5; ctx.strokeStyle = '#fff';
+    for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28 + t * 0.5, r0 = Math.max(W, H) * 0.42 + hash(i + Math.floor(t * 20)) * 80, r1 = Math.max(W, H) * 0.8;
+      ctx.lineWidth = 2 + hash(i) * 4; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+
 let bound = false;
 export function bindControls() {
   if (bound) return; bound = true;
@@ -279,6 +311,7 @@ export function bindControls() {
   };
   hold($('btnJump'), jump);
   hold($('btnSkill'), useSkill);
+  hold($('btnDash'), dashGo);
   hold($('btnSlide'), () => slide(true), () => slide(false));
   hold(cv, (e) => { const r = cv.getBoundingClientRect(); if (e.clientX - r.left < r.width / 2) jump(); else slide(true); }, () => slide(false));
   window.addEventListener('keydown', (e) => {
@@ -286,6 +319,7 @@ export function bindControls() {
     if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); if (!e.repeat) jump(); }
     else if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); slide(true); }
     else if (e.code === 'KeyF' || e.code === 'Enter') useSkill();
+    else if (e.code === 'KeyD' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'ArrowRight') { e.preventDefault(); if (!e.repeat) dashGo(); }
     else if (/^(Digit|Numpad)[1-4]$/.test(e.code) && G.phase === 'ask') { const b = $('answers').children[+e.code.slice(-1) - 1]; if (b) b.click(); }
   });
   window.addEventListener('keyup', (e) => { if (e.code === 'ArrowDown' || e.code === 'KeyS') slide(false); });
@@ -414,11 +448,13 @@ function update(dt) {
   G.t += dt;
   const p = G.p, st = G.st;
   const run = G.phase === 'run';
-  const fever = G.feverT > 0, dash = G.dashT > 0;
-  const target = G.phase === 'ask' || G.phase === 'down' ? 0.08 : G.phase === 'win' ? 0.35 : (fever ? 1.35 : 1) * (dash ? 1.5 : 1);
+  if (G.boostCd > 0) G.boostCd -= dt;
+  if (G.boostT > 0) { G.boostT -= dt; if (G.phase !== 'run') G.boostT = 0; }
+  const fever = G.feverT > 0, boost = G.boostT > 0, dash = G.dashT > 0 || boost;
+  const target = G.phase === 'ask' || G.phase === 'down' ? 0.08 : G.phase === 'win' ? 0.35 : (fever ? 1.35 : 1) * (G.dashT > 0 ? 1.5 : 1) * (boost ? DASH_MUL : 1);
   G.ts += (target - G.ts) * Math.min(1, dt * 6);
   const wdt = dt * G.ts;
-  G.speed = 330 + Math.min(130, G.done * 13);
+  G.speed = 340 + Math.min(170, G.done * 13 + G.t * 0.8);   // 문제를 풀고 오래 달릴수록 조금씩 빨라짐
   G.cam += G.speed * wdt;
   if (G.flash > 0) G.flash -= dt; if (G.shake > 0) G.shake -= dt;
   if (G.inv > 0) G.inv -= dt;
@@ -433,7 +469,7 @@ function update(dt) {
     G.flyT -= dt; p.ox += (0 - p.ox) * Math.min(1, dt * 5); p.slide = false; p.ground = false; p.vy = 0;
     p.y += (GY - 215 + Math.sin(G.t * 5) * 10 - p.y) * Math.min(1, dt * 6);
   } else {
-    p.ox += (0 - p.ox) * Math.min(1, dt * 5);
+    p.ox += ((G.boostT > 0 ? 46 : 0) - p.ox) * Math.min(1, dt * (G.boostT > 0 ? 9 : 4));   // 대시: 앞으로 쑥 나갔다가 천천히 제자리로
     p.slide = p.ground && p.wantSlide && run;
     if (!p.ground) {
       p.vy += GRAV * dt; let ny = p.y + p.vy * dt; let landed = false;
@@ -577,6 +613,8 @@ function hud() {
   const on = G.feverT > 0; if (hudPrev.fon !== on) { hudPrev.fon = on; $('feverBar').classList.toggle('on', on); }
   const items = (G.shields > 0 ? '🛡️' + (G.shields > 1 ? '×' + G.shields : '') + ' ' : '') + (G.magnetT > 0 ? '🧲 ' : '') + (G.dashT > 0 ? '⚡ ' : '');
   setTxt('hudItems', items);
+  const dc = G.boostCd > 0 ? Math.round((1 - G.boostCd / DASH_CD) * 100) : 100;
+  if (hudPrev.dc !== dc) { hudPrev.dc = dc; const b = $('btnDash'); b.style.setProperty('--cd', dc + '%'); b.classList.toggle('ready', dc >= 100); }
   const s = Math.round(G.sp); if (hudPrev.sp !== s) { hudPrev.sp = s; $('skillFill').style.height = s + '%'; $('btnSkill').classList.toggle('ready', s >= 100); }
 }
 
@@ -724,6 +762,7 @@ function render() {
   }
   ctx.globalAlpha = 1;
   if (G.phase === 'ask') { ctx.fillStyle = 'rgba(20,28,60,.28)'; ctx.fillRect(-10, -10, W + 20, H + 20); drawPlayer(p, t, fever); }
+  speedLines(t);
   if (G.flash > 0) { ctx.globalAlpha = Math.min(0.8, G.flash * 1.6); ctx.fillStyle = G.flashC || '#fff'; ctx.fillRect(-10, -10, W + 20, H + 20); ctx.globalAlpha = 1; }
 }
 
@@ -745,7 +784,18 @@ function drawPlayer(p, t, fever) {
   if (pet) { const py = p.pety - 92 - Math.sin(t * 4) * 8, px = x - 92 + Math.sin(t * 2.3) * 6; if (G.petGlow > 0) burst(px, py - 20, '#ffe066', 1); spr(pet.spr, px, py, 54, { rot: Math.sin(t * 3) * 0.06, flip: pet.flip }); }
   // 그림자
   ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(x, (p.on ? GY - p.on.up : GY) + 8, 30, 8, 0, 0, 6.3); ctx.fill();
-  if (G.dashT > 0 || fever) for (let i = 1; i <= 3; i++) spr(body, x - i * 26, y + 4, hh, { alpha: 0.22 - i * 0.05 });
+  // 잔상: 빠를 때 뒤로 흐릿한 그림자 몇 장(관절 친구는 같은 자세로, 속성 색을 살짝 입혀)
+  const fast = G.dashT > 0 || fever || G.boostT > 0;
+  if (fast) {
+    const rg = G.o.rig && hasRig(G.o.rig) ? G.o.rig : null;
+    for (let i = 3; i >= 1; i--) {
+      const ax = x - i * (G.boostT > 0 ? 34 : 24);
+      ctx.globalAlpha = 0.3 - i * 0.07;
+      if (rg && !p.slide) drawRig(ctx, rg, ax, y + 6, hh * 1.08, air ? poseJump(p.vy) : poseRun(((G.cam - i * 30) / (STRIDE * 2)) % 1));
+      else spr(body, ax, y + 4, hh, { alpha: 0.22 - i * 0.05 });
+    }
+    ctx.globalAlpha = 1;
+  }
   if (G.inv > 0 && !fever && G.dashT <= 0 && G.phase === 'run' && Math.floor(t * 14) % 2) ctx.globalAlpha = 0.45;
   let sy = 1, sxs = 1, rot = 0.05, dy = 4;
   if (sf) { rot = 0; dy = 6; }
