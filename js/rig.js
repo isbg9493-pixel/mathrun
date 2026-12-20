@@ -21,8 +21,10 @@ const BONES = [
   ['bua', 'torso', 'shB', 0], ['bla', 'bua', 'tip', 0.1], ['bhand', 'bla', 'tip', 0.2],
   ['fua', 'torso', 'shF', 10], ['fla', 'fua', 'tip', 11], ['fhand', 'fla', 'tip', 12],
 ];
-// 부위 크기: 시트 부위 그림은 다리가 완성 그림보다 길어 키다리처럼 보였다 → 다리를 조금 줄여 완성 그림(짧은 다리)에 맞춤
-const SCALE = { fthigh: 0.86, fcalf: 0.86, bthigh: 0.86, bcalf: 0.86 };
+// 부위 크기 [가로, 세로](그림 자체 기준): 시트 부위는 완성 그림보다 다리가 길고 몸통이 홀쭉해서 키다리·막대 인형처럼 보였다
+// → 다리는 조금 줄이고, 몸통·골반은 옆으로 넓혀 완성 그림의 통통한 2.5등신에 맞춤(2026-12-20, 완성 그림과 나란히 견줘 정함)
+const SCALE = { fthigh: [0.86, 0.86], fcalf: [0.86, 0.86], bthigh: [0.86, 0.86], bcalf: [0.86, 0.86],
+  torso: [1.24, 1], pelvis: [1.2, 1], fua: [1.08, 1.08], bua: [1.08, 1.08], fla: [1.06, 1.06], bla: [1.06, 1.06] };
 const LIMB = new Set(['fua', 'fla', 'bua', 'bla', 'fthigh', 'fcalf', 'bthigh', 'bcalf']);
 const ang = (p, q) => Math.atan2(q[1] - p[1], q[0] - p[0]) / D;
 
@@ -31,10 +33,12 @@ function def(id) {
   if (cache[id]) return cache[id];
   const R = RIGDATA[id]; if (!R) return null;
   const bones = [], by = {};
-  for (const [n, par, atk, z] of BONES) {
+  for (let [n, par, atk, z] of BONES) {
+    if (n === 'tail' && R.back) { par = 'torso'; atk = 'back'; z = 6.5; }   // 고슴도치 등 가시: 몸통 등에, 몸통 바로 뒤
     const pt = R.pt[n], p = R.p[n]; if (!p || !pt || !pt.pivot) continue;
     if (par && !by[par]) continue;
-    const b = { n, par, at: par ? R.pt[par][atk] : null, pivot: pt.pivot, tip: pt.tip, rest: pt.tip ? ang(pt.pivot, pt.tip) : 0, p, z };
+    const at = par ? R.pt[par][atk] : null;
+    const b = { n, par, at, pivot: pt.pivot, tip: pt.tip, rest: pt.tip ? ang(pt.pivot, pt.tip) : 0, p, z };
     bones.push(b); by[n] = b;
   }
   return (cache[id] = { id, bones, by });
@@ -46,12 +50,14 @@ function solve(d, pose) {
   for (const b of d.bones) {
     let rot;
     if (LIMB.has(b.n)) rot = ((pose[b.n] != null ? pose[b.n] : b.rest) - b.rest) * D;
-    else if (b.n === 'fhand' || b.n === 'bhand') rot = out[b.par].rot + (pose[b.n] || 0) * D;   // 손은 아래팔을 따라
-    else rot = (pose[b.n] || 0) * D;
+    // 손: 아래팔을 조금만 따라가고(35%) 거의 시트 그림 방향을 지킨다. 아래팔을 그대로 따라가면
+    // 팔을 앞으로 올릴 때 무기 끝이 뒤로 돌아 입에 칼을 문 것처럼 보였다(2026-12-20). 무기는 늘 앞·위를 향함
+    else if (b.n === 'fhand' || b.n === 'bhand') rot = out[b.par].rot * 0.35 + (pose[b.n] || 0) * D;
+    else rot = (pose[b.n] || 0) * D * (b.par === 'torso' && b.n === 'tail' ? 0.25 : 1);
     let x = 0, y = 0;
-    const sc = SCALE[b.n] || 1;
+    const sc = SCALE[b.n] || [1, 1];
     if (b.par) {
-      const p = out[b.par], pb = d.by[b.par], dx = (b.at[0] - pb.pivot[0]) * p.sc, dy = (b.at[1] - pb.pivot[1]) * p.sc;
+      const p = out[b.par], pb = d.by[b.par], dx = (b.at[0] - pb.pivot[0]) * p.sc[0], dy = (b.at[1] - pb.pivot[1]) * p.sc[1];
       x = p.x + dx * Math.cos(p.rot) - dy * Math.sin(p.rot); y = p.y + dx * Math.sin(p.rot) + dy * Math.cos(p.rot);
     }
     out[b.n] = { x, y, rot, b, sc };
@@ -78,7 +84,7 @@ function extent(bones) {
   for (const k of Object.values(bones)) {
     const c = Math.cos(k.rot), s = Math.sin(k.rot);
     for (const [u, v] of edgePts(k.b)) {
-      const dx = (u - k.b.pivot[0]) * k.sc, dy = (v - k.b.pivot[1]) * k.sc, y = k.y + dx * s + dy * c;
+      const dx = (u - k.b.pivot[0]) * k.sc[0], dy = (v - k.b.pivot[1]) * k.sc[1], y = k.y + dx * s + dy * c;
       if (y > lo) lo = y; if (y < hi) hi = y;
     }
   }
@@ -100,7 +106,7 @@ export function drawRig(ctx, id, x, y, h, pose, o = {}) {
   if (o.alpha != null) ctx.globalAlpha *= o.alpha;
   for (const k of Object.values(bones).sort((a, b) => a.b.z - b.b.z)) {
     const [px, py, pw, ph, pg] = k.b.p;
-    ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(k.rot); if (k.sc !== 1) ctx.scale(k.sc, k.sc);
+    ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(k.rot); ctx.scale(k.sc[0], k.sc[1]);
     ctx.drawImage(imgs[pg], px, py, pw, ph, -k.b.pivot[0], -k.b.pivot[1], pw, ph);
     ctx.restore();
   }
@@ -139,7 +145,7 @@ export function poseRun(t, k = 1) {
   const mix = (a, b) => b + (a - b) * k;   // k = 1 온전히 달림, 작을수록 서 있기 쪽(로비 제자리 달리기 등)
   const L = (1 - Math.cos((t - 0.14) * Math.PI * 4)) / 2;   // 0 = 발 짚은 때(가장 낮음) · 1 = 공중(가장 높음)
   const sw = Math.sin((t - 0.1) * Math.PI * 2);   // 1 = 앞다리가 뒤로(앞팔은 앞으로)
-  const arm = (v) => mix(88 - 46 * v, 90);   // 앞으로 42 · 뒤로 134 — 더 올리면 주먹이 얼굴을 가림
+  const arm = (v) => mix(88 - 28 * v, 90);   // 위팔 앞 60 · 뒤 116 — 더 앞으로 뻗으면 팔이 막대처럼 길어 보이고 주먹·무기가 얼굴에 닿음
   const fua = arm(sw), bua = arm(-sw);
   return {
     _lift: -L * 30 * k, _sq: (0.045 - L * 0.07) * k,
@@ -147,8 +153,8 @@ export function poseRun(t, k = 1) {
     scarf: -14 + 10 * Math.sin(t * Math.PI * 4), tail: -12 + 16 * Math.sin((t - 0.2) * Math.PI * 4),
     fthigh: mix(cyc(LEG, t, 1), 90), fcalf: mix(cyc(LEG, t, 2), 92),
     bthigh: mix(cyc(LEG, t + 0.5, 1), 90), bcalf: mix(cyc(LEG, t + 0.5, 2), 92),
-    fua, fla: fua - mix(74 + 8 * Math.max(0, sw), 30), fhand: -10,
-    bua, bla: bua - mix(74 + 8 * Math.max(0, -sw), 30), bhand: 0,
+    fua, fla: fua - mix(64 + 8 * Math.max(0, sw), 30), fhand: -10,
+    bua, bla: bua - mix(64 + 8 * Math.max(0, -sw), 30), bhand: 0,
   };
 }
 // 서 있기(숨쉬기)
@@ -162,7 +168,7 @@ export function poseJump(vy) {
   const dn = Math.max(0, Math.min(1, vy / 900));
   return { pelvis: -4, torso: 4 - dn * 6, head: -6 + dn * 4, tail: -20 + dn * 20, scarf: -24,
     fthigh: 40 + dn * 30, fcalf: 120 - dn * 20, bthigh: 120 - dn * 10, bcalf: 170 - dn * 40,
-    fua: 20 + dn * 40, fla: -40 + dn * 30, fhand: -20, bua: 150 - dn * 30, bla: 100, bhand: 0 };
+    fua: 45 + dn * 30, fla: -5 + dn * 30, fhand: -10, bua: 150 - dn * 30, bla: 100, bhand: 0 };
 }
 // 몸을 숙이고 무릎을 굽혀 달려 나가는 자세(완성 슬라이드 그림이 없을 때만)
 export function poseSlide(t) {

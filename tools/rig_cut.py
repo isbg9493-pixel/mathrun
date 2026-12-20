@@ -9,6 +9,8 @@ from scipy import ndimage as ndi
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SC = 0.45                     # 시트 1752px → 게임 그림 배율
 TARGET_PAGE = 2048
+HX, HY, TN = 0.42, 0.02, 0.30
+BACK = {'16'}   # 꼬리 자리에 '등 가시'가 그려진 시트(고슴도치) → 꼬리 대신 몸통 등에 붙인다   # 머리 목뼈 가로 위치(머리 폭 비율)·턱에서 올림·몸통 목 높이
 
 def mask(im):
     """바탕(종이·격자) = 밝고 색이 거의 없는 곳 중 바깥과 이어진 곳. 나머지가 그림.
@@ -91,6 +93,12 @@ def cut(path):
     for leg, alt in (('fleg', 'bleg'), ('bleg', 'fleg')):
         a = parts.get(leg)
         if (a is None or a.shape[1] > a.shape[0] * 0.8) and alt in parts: parts[leg] = parts[alt].copy()
+    # 무기가 앞다리·앞팔에 붙어 덩어리가 뒷쪽 짝보다 훨씬 크면(예: 스라소니의 활이 종아리·손과 한 덩어리) 뒷쪽 짝을 빌림
+    def big(a, b): return (a[..., 3] > 128).sum() > (b[..., 3] > 128).sum() * 1.6 or a.shape[0] > b.shape[0] * 1.35
+    for f, b in (('fleg', 'bleg'), ('fla', 'bla')):
+        if f in parts and b in parts and big(parts[f], parts[b]):
+            parts[f] = parts[b].copy()
+            if f == 'fla' and 'bhand' in parts: parts['fhand'] = parts['bhand'].copy()
     # 손이 무기와 함께 다른 덩어리에 붙어 사라졌으면 뒷손(주먹)을 앞손으로
     if 'fhand' not in parts and 'bhand' in parts: parts['fhand'] = parts['bhand'].copy()
     # 아래팔이 손(무기)과 붙어 버렸으면 뒷팔 아래팔·뒷손을 빌려 씀
@@ -141,13 +149,20 @@ def rig_points(P):
     """부위마다 관절(pivot)·끝(tip)·붙는 자리(at, 부모 그림 좌표) — 시트 좌표(배율 전)"""
     R = {}
     hd = P['head']; h, w = hd.shape[:2]
-    by = np.nonzero(hd[..., 3].max(1) > 128)[0][-1]
-    R['head'] = dict(pivot=(rowmid(hd, by - h * 0.03), by - h * 0.05))
+    # 목 자리(2026-12-20): 머리 그림의 '가장 낮은 점'은 대개 뒷머리 털·갈기라서 거기를 목에 꽂으면
+    # 뒷머리가 목 노릇을 하고 얼굴은 잘린 채 떠 보였다(늑대). → 얼굴 쪽(오른쪽 절반)의 가장 낮은 점 = 턱을 찾고,
+    # 머리뼈 가운데 아래(가로 HX) · 턱 높이에서 조금 위를 목뼈 끝으로 삼는다. 뒷머리 털은 몸통 등 위로 자연스럽게 덮인다.
+    al = hd[..., 3] > 128; cols = np.nonzero(al.any(0))[0]; x0h, x1h = cols[0], cols[-1]
+    xs_face = np.arange(int(x0h + (x1h - x0h) * 0.55), x1h + 1)
+    chin = max(np.nonzero(al[:, x])[0][-1] for x in xs_face if al[:, x].any())
+    R['head'] = dict(pivot=(x0h + (x1h - x0h) * HX, chin - h * HY))
     to = P['torso']; h, w = to.shape[:2]
     ty = np.nonzero(to[..., 3].max(1) > 128)[0][0]
-    # 목: 시트 완성 그림처럼 큰 머리가 어깨 아래까지 내려와 몸통 윗부분을 덮게(몸통 위에서 42%, 조금 앞으로).
-    # 몸통 위 끝에 붙이면 몸통의 목 부분이 다 보여 목이 길어 보였다(2026-12-17)
-    neck = (rowmid(to, ty + h * 0.06) - w * 0.03, ty + h * 0.38)
+    # 몸통 쪽 목: 몸통 그림 맨 위(목 밑동) 가운데에서 조금 아래 — 턱이 어깨선 바로 위에 오도록
+    # 어깨선 = 위에서부터 몸통 폭이 가장 넓은 폭의 75%가 되는 첫 줄. 그 위(목 밑동·옷깃 구멍)는 머리가 덮어야
+    # 해서, 턱을 어깨선에 맞춘다(토끼는 옷깃 구멍이 보여 머리가 떠 보였다). 적어도 TN 만큼은 내림
+    wid = (to[..., 3] > 128).sum(1); sh = int(np.nonzero(wid >= wid.max() * 0.75)[0][0])
+    neck = (rowmid(to, ty + h * 0.06), max(ty + h * TN, sh))
     R['torso'] = dict(pivot=(rowmid(to, h * 0.9), h * 0.9), neck=neck, shF=(w * 0.68, h * 0.3), shB=(w * 0.32, h * 0.33))
     pe = P['pelvis']; h, w = pe.shape[:2]
     R['pelvis'] = dict(pivot=(w * 0.5, h * 0.2), torso=(w * 0.5, h * 0.17), hipF=(w * 0.6, h * 0.58), hipB=(w * 0.38, h * 0.58), tail=(w * 0.12, h * 0.38))
@@ -206,6 +221,10 @@ if __name__ == '__main__':
         R['bthigh'] = dict(pivot=bhip, tip=bknee); R['bcalf'] = dict(pivot=bknee, tip=bank)
         del P['fleg'], P['bleg']
         m = {'pt': {}}
+        if no in BACK and 'tail' in P:
+            t = P['tail']; h, w = t.shape[:2]; xs = np.nonzero(t[..., 3].max(0) > 128)[0]
+            R['tail'] = dict(pivot=(xs[-1] - w * 0.18, h * 0.22))
+            to = P['torso']; R['torso']['back'] = (to.shape[1] * 0.3, to.shape[0] * 0.2); m['back'] = 1
         for k, a in P.items():
             # 투명한 테두리 잘라내기(다리 조각) + 점 좌표도 같이 옮김
             x0, y0, x1, y1 = bbox_alpha(a); a = a[y0:y1, x0:x1]
