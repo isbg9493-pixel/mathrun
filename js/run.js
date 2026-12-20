@@ -164,7 +164,7 @@ export function startRun(o) {
 }
 export function stopRun() { cancelAnimationFrame(raf); raf = 0; G = null; }
 export function pauseRun(v) { if (G) G.paused = !!v; }
-export const runActive = () => !!G && !G.ended;
+export const runActive = () => !!G && !G.demo && !G.ended;
 window.__run = () => G;   // 점검용
 
 // ───────── 🎬 로비 배경 달리기(2026-12-20) ─────────

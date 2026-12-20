@@ -7,7 +7,7 @@ const VQ = new URL(import.meta.url).search;   // 관절 친구 그림도 같은 
 let rigLoaded = false; rigReady.then(() => { rigLoaded = true; });
 import { loadEngine, units, drill, pretty } from './engine.js';
 import { HUB, connect, login, hasPin, logout, balance, earnPass, postRunLog } from './hub.js';
-import { atlasReady, startRun, stopRun, pauseRun, bindControls, startDemo, stopDemo, demoTap } from './run.js';
+import { atlasReady, startRun, stopRun, pauseRun, runActive, bindControls, startDemo, stopDemo, demoTap } from './run.js';
 import { rankOn, postScore, topScores } from './rank.js';
 import { sfx, unlock, setSound } from './sfx.js';
 import { VERSION } from './config.js';
@@ -472,6 +472,28 @@ function openPause() {
   $('mNo').onclick = () => { closeModal(); stopRun(); lobby(); };
 }
 $('btnPause').onclick = openPause;
+
+// ───────── 📱 휴대폰 = 가로 화면(2026-12-20) ─────────
+// 휴대폰(손가락 기기 + 짧은 변 < 600px)이 세로면 '가로로 돌려 주세요' 판이 덮는다(css #rotate).
+// 안드로이드 크롬은 처음 누를 때 전체 화면 + 가로 고정을 시도(아이폰 사파리는 막혀 있어 안내만). 달리는 중에 세로로 돌리면 잠깐 쉬기.
+const IS_PHONE = (() => { try { return matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600; } catch (e) { return false; } })();
+async function goLandscape() {
+  try {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+    if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+  } catch (e) { /* 아이폰·막힌 기기: 안내 판만 */ }
+}
+if (IS_PHONE) {
+  document.body.classList.add('phone');
+  const canLock = !!(document.documentElement.requestFullscreen && screen.orientation && screen.orientation.lock);
+  $('rotGo').hidden = !canLock;
+  $('rotGo').onclick = () => goLandscape();
+  if (canLock) document.addEventListener('pointerdown', function once() { document.removeEventListener('pointerdown', once, true); goLandscape(); }, true);
+  const mq = matchMedia('(orientation: portrait)');
+  const onTurn = () => { if (mq.matches && runActive()) openPause(); };
+  mq.addEventListener ? mq.addEventListener('change', onTurn) : mq.addListener(onTurn);
+}
 
 async function result(unit, r, st) {
   const stars = !r.clear ? (r.firstOk >= 5 ? 1 : 0) : r.firstOk >= r.total ? 3 : r.firstOk >= PASS_OK ? 2 : 1;

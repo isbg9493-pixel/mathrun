@@ -13,7 +13,7 @@
   --fd: 'MRDisplay', 'MRBody', 'Apple SD Gothic Neo', sans-serif;
   --fb: 'MRBody', -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   --stroke: 2px 0 var(--ink), -2px 0 var(--ink), 0 2px var(--ink), 0 -2px var(--ink), 2px 2px var(--ink), -2px 2px var(--ink), 2px -2px var(--ink), -2px -2px var(--ink);
-  --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
+  --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html { font-size: clamp(15px, 1.6vw, 20px); }
@@ -336,10 +336,10 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
 .vilHead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .vilHead b { font-family: var(--fd); font-weight: 400; font-size: 1.35rem; color: var(--ink); }
 .vilRow { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
-.vilRow > span { position: relative; width: 60px; height: 60px; display: grid; place-items: center; border-radius: 14px; background: var(--lilac); border: 2px solid var(--ink); }
+.vilRow > span { position: relative; width: 60px; height: 60px; display: grid; place-items: center; border-radius: 14px; background: var(--lilac); border: 2px solid var(--ink); overflow: hidden; }
 .vilRow > span .spr { filter: brightness(0); opacity: .25; }
 .vilRow > span.have { background: #fff7d6; } .vilRow > span.have .spr { filter: none; opacity: 1; }
-.vilRow > span.lockd { background: #3a2a55; } .vilRow > span i { position: absolute; right: -4px; bottom: -4px; font-style: normal; font-size: 1rem; }
+.vilRow > span.lockd { background: #3a2a55; } .vilRow > span > i:not(.spr) { position: absolute; right: 2px; bottom: 0; font-style: normal; font-size: .9rem; }   /* 🔒 만 — 예전엔 친구 그림(<i class=spr>)까지 골라 칸 밖으로 튀어나갔음 */
 .tixLine { margin: 6px 0; }
 .vilBox .rates { display: block; margin: 4px 0 10px; font-weight: 800; }
 .vilBox .btn[disabled] { opacity: .45; filter: grayscale(1); }
@@ -395,3 +395,67 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
 .gradeUp small { display: block; color: var(--mute); font-weight: 600; }
 .gradeUp .btn[disabled] { opacity: .45; filter: grayscale(1); }
 .center.big { font-size: 64px; margin: 4px 0; }
+
+
+/* ───── 📱 휴대폰(2026-12-20): 세로면 '가로로 돌려 주세요', 가로(키가 낮은 화면)는 모두 작고 촘촘하게 ───── */
+#rotate { display: none; position: fixed; inset: 0; z-index: 200; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 30px; text-align: center; color: #fff;
+  background: radial-gradient(120% 70% at 50% 0%, #6b45c4 0%, transparent 60%), linear-gradient(#2a1660, #4a2a98 58%, #7b4dc6); }
+#rotate b { font-family: var(--fd); font-weight: 400; font-size: 1.7rem; text-shadow: var(--stroke), 0 4px 0 var(--ink); line-height: 1.3; }
+#rotate small { font-size: 1rem; opacity: .9; }
+#rotate .btn { margin-top: 10px; }
+.rphone { width: 74px; height: 124px; border: 6px solid #fff; border-radius: 18px; position: relative; animation: rot 2.4s ease-in-out infinite; box-shadow: 0 6px 0 var(--ink); }
+.rphone i { position: absolute; left: 50%; bottom: 6px; width: 16px; height: 4px; margin-left: -8px; border-radius: 2px; background: #fff; }
+@keyframes rot { 0%, 25% { transform: rotate(0); } 55%, 85% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
+@media (orientation: portrait) { body.phone #rotate { display: flex; } }
+
+/* 노치가 옆에 오는 가로 화면: 왼쪽·오른쪽 안전 여백 */
+.bar, #hud { padding-left: calc(12px + var(--sal)); padding-right: calc(12px + var(--sar)); }
+.pad.l { left: calc(18px + var(--sal)); } .pad.r, .pad.dash { right: calc(18px + var(--sar)); }
+
+@media (max-height: 520px) and (orientation: landscape) {
+  html { font-size: 14px; }
+  .bar { gap: 6px; padding-top: calc(6px + var(--sat)); padding-bottom: 6px; }
+  .pill { height: 34px; padding: 0 10px 0 5px; } .pill b { font-size: .95rem; } .pill i.spr { zoom: .8; }
+  .me { height: 38px; font-size: .95rem; padding: 0 12px 0 6px; } .round { width: 38px; height: 38px; } .round svg { width: 20px; height: 20px; }
+  .bar h2 { font-size: 1.25rem; }
+  /* 로비 */
+  .lobbyName { margin-top: -2px; gap: 3px; } .lobbyName b { font-size: 1.25rem; } .lobbyName small { font-size: .72rem; padding: 2px 10px; }
+  .dock { gap: 8px; padding: 18px 10px calc(8px + var(--sab)); padding-left: calc(10px + var(--sal)); padding-right: calc(10px + var(--sar)); }
+  .dock .tile { width: 62px; height: 62px; border-radius: 18px; border-width: 3px; box-shadow: 0 5px 0 var(--ink); } .dock .tile i { zoom: .62; } .dock .tile span { font-size: .72rem; }
+  .dock .btn.play { min-height: 56px; font-size: 1.5rem; padding: 0 28px; margin: 0 4px 3px; }
+  /* 창 */
+  .sheet { padding: 12px 14px calc(18px + var(--sab)); border-radius: 24px 24px 0 0; padding-left: calc(14px + var(--sal)); padding-right: calc(14px + var(--sar)); }
+  .sheet h3 { margin: 12px 4px 6px; font-size: 1.05rem; }
+  .gradeUp { padding: 6px 10px; } .gradeUp small { display: none; } .gradeUp .bar { margin: 4px 0 0; }
+  .stageCard { min-height: 70px; padding: 6px 10px 6px 6px; }
+  .panel { padding: 18px 16px 16px; border-radius: 24px; max-height: calc(100dvh - 40px); }
+  #modal { padding: 34px 10px 8px; }
+  .btn.play { min-height: 54px; font-size: 1.5rem; }
+  /* 달리기 */
+  #hud { gap: 6px; padding-top: calc(6px + var(--sat)); }
+  .hchip { height: 32px; padding: 0 10px; font-size: .78rem; } .hchip b { font-size: .95rem; }
+  .score { font-size: 1.5rem; } .gauge { height: 18px; } .fever .gauge { height: 12px; } .fever { font-size: .75rem; }
+  .pad { width: 82px; height: 82px; bottom: calc(10px + var(--sab)); font-size: .78rem; } .pad svg { width: 34px; height: 34px; }
+  .pad.dash { width: 66px; height: 66px; right: calc(18px + 82px + 10px + var(--sar)); bottom: calc(14px + var(--sab)); } .pad.dash svg { width: 28px; height: 28px; }
+  .skill { width: 74px; height: 74px; border-radius: 22px; bottom: calc(8px + var(--sab)); font-size: .65rem; } .skill i.spr { zoom: .75; }
+  /* 문제: 왼쪽에 문제 카드, 오른쪽에 정답 젤리 2×2 — 겹치지 않게 */
+  #qcard { left: calc(10px + var(--sal)); top: calc(48px + var(--sat)); width: 50%; transform: translate(0, -150%); padding: 8px 12px 10px; border-radius: 20px; border-width: 3px; box-shadow: 0 5px 0 var(--ink); max-height: calc(100% - 60px); overflow: hidden; }
+  #qcard.show { transform: translate(0, 0); }
+  #qdots { margin-bottom: 4px; } #qdots i { width: 12px; height: 8px; } #qdots i.now { width: 20px; }
+  #qtext { font-size: 1.1rem; line-height: 1.35; }
+  #qvis, #qvis svg { max-height: 34vh; }
+  #qhint { font-size: .85rem; padding: 5px 8px; margin-top: 5px; }
+  #answers { right: calc(10px + var(--sar)); left: auto; top: calc(50px + var(--sat)); bottom: auto; width: calc(50% - 30px); gap: 8px; }
+  .ans { min-height: 54px; padding: 4px 10px 4px 4px; font-size: 1.15rem; border-width: 3px; box-shadow: 0 4px 0 var(--ink); }
+  .ans i.spr { zoom: .75; }
+  #run:has(#answers.show) .pad, #run:has(#answers.show) .skill { opacity: 0; pointer-events: none; }
+  /* 결과 */
+  .resTop { gap: 14px; } .score.res { font-size: 2.2rem; } .resGrid { margin: 8px 0; gap: 6px; } .resGrid span { padding: 4px; } .resGrid b { font-size: 1.15rem; }
+  .gain span { font-size: 1.05rem; padding: 4px 12px 4px 6px; } .again { margin-top: 8px; padding: 8px 12px; }
+  .resGrid { grid-template-columns: repeat(4, 1fr); } .resTop .heroBox { zoom: .7; } .stars.big { zoom: .75; }
+  #result .panel .row .btn { min-height: 48px; }
+  /* 단추 줄은 화면 아래에 붙어 늘 보임(위아래로 밀어도) */
+  #resBody > .row:last-child { position: sticky; bottom: calc(-16px - var(--sab)); z-index: 3; margin: 8px -16px -16px; padding: 10px 16px calc(12px + var(--sab)); background: var(--cloud); border-top: 3px solid var(--lilac); border-radius: 0 0 22px 22px; }
+}
+/* 결과·로그인 화면은 키가 낮으면 위아래로 밀어 볼 수 있게(단추가 화면 밖으로 잘렸음) */
+#result, #login { overflow-y: auto; -webkit-overflow-scrolling: touch; justify-content: flex-start; padding: calc(34px + var(--sat)) 10px calc(16px + var(--sab)); }
