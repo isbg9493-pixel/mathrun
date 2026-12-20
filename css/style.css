@@ -17,7 +17,7 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html { font-size: clamp(15px, 1.6vw, 20px); }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: var(--ink); font-family: var(--fb); font-weight: 600; user-select: none; -webkit-user-select: none; touch-action: manipulation; color-scheme: light; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: var(--ink); font-family: var(--fb); font-weight: 600; word-break: keep-all; user-select: none; -webkit-user-select: none; touch-action: manipulation; color-scheme: light; }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
 button:focus-visible, input:focus-visible { outline: 4px solid var(--sky); outline-offset: 3px; }
 p { margin: .45em 0; line-height: 1.55; }
@@ -123,7 +123,7 @@ b, strong { font-weight: 800; }
   .dock { flex-wrap: wrap; gap: 6px; padding: 20px 8px calc(10px + var(--sab)); }
   .dock .btn.play { order: -1; flex: 1 1 100%; margin: 0 4px 6px; }
   .dock .tile { flex: 1 1 0; min-width: 0; width: auto; height: 64px; border-radius: 18px; border-width: 3px; box-shadow: 0 5px 0 var(--ink); }
-  .dock .tile i { zoom: .62; } .dock .tile span { font-size: .72rem; }
+  .dock .tile i { zoom: .62; } .dock .tile span { font-size: .87rem; }
   #lobby > .bar .me span { max-width: 5.5em; overflow: hidden; text-overflow: ellipsis; }
 }
 
@@ -171,7 +171,7 @@ b, strong { font-weight: 800; }
 .prac { margin: 6px auto 10px; padding: 10px 14px; border-radius: 16px; background: #e6f7ff; border: 3px solid var(--ink); font-weight: 800; font-size: .92rem; text-align: center; max-width: 640px; }
 .stages > .prac { grid-column: 1 / -1; }
 .pass.prac-tag { background: var(--sky); right: auto; left: 12px; }
-.pass { font-style: normal; background: var(--mint); color: #fff; border: 2.5px solid var(--ink); border-radius: 999px; padding: 2px 10px; font-family: var(--fd); font-size: .85rem; text-shadow: 1px 1px 0 var(--ink); white-space: nowrap; }
+.pass { font-style: normal; background: var(--mint); color: #fff; border: 2.5px solid var(--ink); border-radius: 999px; padding: 2px 10px; font-family: var(--fd); font-size: .85rem; text-shadow: 1.5px 0 var(--ink), -1.5px 0 var(--ink), 0 1.5px var(--ink), 0 -1.5px var(--ink); white-space: nowrap; }
 
 /* 카드(캐릭터·의상·뽑기) */
 .grid { display: grid; gap: 12px; }
@@ -314,7 +314,7 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
 .cbig { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 2px 0 8px; }
 .cbig .srow { font-size: 1.6rem; }
 .nameplate small .srow { font-size: .9rem; margin-right: 2px; }
-.tag.fam { color: #fff; }
+.tag.fam { color: #fff; text-shadow: 1.5px 0 var(--ink), -1.5px 0 var(--ink), 0 1.5px var(--ink), 0 -1.5px var(--ink); }
 .tabs.fams { overflow-x: auto; scrollbar-width: none; }
 .tabs.fams button { flex: none; padding: 0 14px; font-size: .95rem; white-space: nowrap; }
 .dex { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 0 14px; }
@@ -421,7 +421,7 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
   /* 로비 */
   .lobbyName { margin-top: -2px; gap: 3px; } .lobbyName b { font-size: 1.25rem; } .lobbyName small { font-size: .72rem; padding: 2px 10px; }
   .dock { gap: 8px; padding: 18px 10px calc(8px + var(--sab)); padding-left: calc(10px + var(--sal)); padding-right: calc(10px + var(--sar)); }
-  .dock .tile { width: 62px; height: 62px; border-radius: 18px; border-width: 3px; box-shadow: 0 5px 0 var(--ink); } .dock .tile i { zoom: .62; } .dock .tile span { font-size: .72rem; }
+  .dock .tile { width: 62px; height: 62px; border-radius: 18px; border-width: 3px; box-shadow: 0 5px 0 var(--ink); } .dock .tile i { zoom: .62; } .dock .tile span { font-size: .87rem; }
   .dock .btn.play { min-height: 56px; font-size: 1.5rem; padding: 0 28px; margin: 0 4px 3px; }
   /* 창 */
   .sheet { padding: 12px 14px calc(18px + var(--sab)); border-radius: 24px 24px 0 0; padding-left: calc(14px + var(--sal)); padding-right: calc(14px + var(--sar)); }
