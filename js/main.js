@@ -1,8 +1,9 @@
 // 화면 흐름: boot → (login) → lobby ⇄ page(단원·뽑기·캐릭터·강화·옷장·미션·랭킹) → run → result → lobby
 import { ATLAS, PAGES as IMG_PAGES, SIZES, STEP } from './atlas.js';
-import { CHARS, CHAR, JOBS, FAMS, FAM_FX, famTier, famCount, MAX_STAR, starCost, starFx, starText, face, RAR, SKILLS, skillVal, STARTERS, MAX_LV, lvCost, VILLAGES, villageOf, UNLOCKS, GACHA_RATE, TIX_PASS, TIX_FIRST, TIX_DAY_UNIT, UPS, upCost, MAX_UP, PETS, PET, PET_MAX, PET_EGG, petVal, THEMES, PASS_OK, CONTINUE_COST } from './data.js';
+import { CHARS, CHAR, JOBS, FAMS, FAM_FX, famTier, famCount, MAX_STAR, starCost, starFx, starText, face, RAR, SKILLS, skillVal, STARTERS, MAX_LV, lvCost, VILLAGES, villageOf, UNLOCKS, GACHA_RATE, TIX_PASS, TIX_FIRST, TIX_DAY_UNIT, UPS, upCost, MAX_UP, PETS, PET, PET_MAX, PET_EGG, petVal, petCheer, petGift, petGem, THEMES, PASS_OK, CONTINUE_COST } from './data.js';
 import { S, load, save, give, pay, attend, addChar, starOf, starUp, rollGacha, missionState, missionDot, rollDay, unlocked, villageHave, earnTix, tixAll, rollPet } from './store.js';
-import { RIGDATA, RIG_PAGES, RIG_SIZES, drawRig, poseRun } from './rig.js';
+import { RIGDATA, RIG_PAGES, RIG_SIZES, drawRig, poseRun, rigReady } from './rig.js';
+let rigLoaded = false; rigReady.then(() => { rigLoaded = true; });
 import { loadEngine, units, drill, pretty } from './engine.js';
 import { HUB, connect, login, hasPin, logout, balance, earnPass } from './hub.js';
 import { atlasReady, startRun, stopRun, pauseRun, bindControls } from './run.js';
@@ -39,7 +40,7 @@ function heroHTML(ch, on, h) {
   const rig = RIGDATA[ch];
   return `<div class="heroBox${rig ? ' rig' : ''}" data-h="${h}"${rig ? ` data-rig="${ch}"` : ''} style="height:${h}px;width:${h}px">
     ${on.aura ? `<span class="hx aura">${sp(on.aura, (on.aura === 'k32' ? 70 : 34) * k)}</span>` : ''}
-    ${on.pet ? `<span class="hx pet">${sp(on.pet, 52 * k)}</span>` : ''}
+    ${on.pet ? `<span class="hx pet${on.petFlip ? ' flip' : ''}">${sp(on.pet, 52 * k)}</span>` : ''}
     ${on.back ? `<span class="hx back" style="top:${h * 0.2}px">${sp(on.back, 74 * k)}</span>` : ''}
     <span class="hx body">${rig ? `<canvas width="${Math.round(h * 1.6 * DPR)}" height="${Math.round(h * 1.15 * DPR)}" style="width:${h * 1.6}px;height:${h * 1.15}px"></canvas>` : sp(face(ch), h)}</span>
     ${on.hat ? `<span class="hx hat" style="top:${-h * 0.14}px">${sp(on.hat, (on.hat === 'k20' ? 30 : 44) * k)}</span>` : ''}
@@ -51,7 +52,18 @@ const DPR = Math.min(2, window.devicePixelRatio || 1);
 const STEP_MS = 240, REDUCE = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 function idle(now) {
   requestAnimationFrame(idle);
-  if (REDUCE) return;
+  // '동작 줄이기'를 켠 기기(아이패드 손쉬운 사용)에서도 관절 친구는 그려야 한다 — 예전엔 여기서 바로 돌아가
+  // 캔버스가 빈 채로 남아 대기실에 캐릭터가 안 보였다(2026-12-20). 그런 기기는 멈춘 자세 한 장만 그린다
+  if (REDUCE) {
+    document.querySelectorAll('.scr.on .heroBox[data-rig], #modal:not([hidden]) .heroBox[data-rig]').forEach((box) => {
+      const cv = box.querySelector('canvas'); if (!cv || cv.dataset.done === box.dataset.rig) return;
+      const h = +box.dataset.h || 100, ctx = cv.getContext('2d');
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+      drawRig(ctx, box.dataset.rig, h * 0.8, h * 1.1, h * 0.98, poseRun(0.25, 0.3));
+      if (rigLoaded) cv.dataset.done = box.dataset.rig;
+    });
+    return;
+  }
   const ph = now / STEP_MS, si = Math.floor(ph), f = ph - si, up = Math.sin(f * Math.PI), c = Math.max(0, 1 - f / 0.18);
   document.querySelectorAll('.scr.on .heroBox, #modal:not([hidden]) .heroBox').forEach((box) => {
     const h = +box.dataset.h || 100, run = box.dataset.run;
@@ -85,8 +97,8 @@ function top() {
   $('snd').innerHTML = S.sound ? '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
 }
 // 🐾 데리고 다니는 펫
-const curPet = () => { const p = PET[S.pet], o = p && S.pets[p.id]; return o ? { ...p, lv: o.lv, v: petVal(p, o.lv) } : null; };
-const petOn = () => { const p = curPet(); return p ? { pet: p.spr } : {}; };
+const curPet = () => { const p = PET[S.pet], o = p && S.pets[p.id]; return o ? { ...p, lv: o.lv, v: petVal(p, o.lv), cheer: petCheer(p, o.lv), gift: petGift(p, o.lv), gem: petGem(p, o.lv) } : null; };
+const petOn = () => { const p = curPet(); return p ? { pet: p.spr, petFlip: p.flip } : {}; };
 const curChar = () => CHAR[S.cur] || CHAR[Object.keys(S.chars).find((id) => CHAR[id])];
 
 // ───────── 시작 ─────────
@@ -323,7 +335,7 @@ function pgUpgrade(body) {
 function pgPet(body) {
   const p = curPet(), have = Object.keys(S.pets).length;
   body.innerHTML = `<div class="petTop">
-      <div class="petNow">${p ? `${sp(p.spr, 120, 140)}<b>${p.name}</b><span class="tag job">Lv.${p.lv}${p.lv >= PET_MAX ? ' MAX' : ''}</span><small>${p.text(p.v)}</small>` : '<b>데리고 다니는 펫이 없어요</b>'}</div>
+      <div class="petNow">${p ? `${sp(p.spr, 120, 140)}<b>${p.name}</b><span class="tag job">Lv.${p.lv}${p.lv >= PET_MAX ? ' MAX' : ''}</span><small>${p.text(p.v)}</small><small class="petAll">🐾 정답 응원 한 문제마다 +${p.cheer}점 · 🎁 끝나면 코인 +${p.gift}% · 보석 ${p.gem}% 확률</small>` : '<b>데리고 다니는 펫이 없어요</b>'}</div>
       <div class="egg">${sp('j46', 96)}<b>펫 알</b><small>${Object.entries(PET_EGG.rate).map(([r, v]) => `<span style="color:${RAR[r].color}">${RAR[r].name} ${v}%</span>`).join(' · ')}</small>
         <small>같은 펫이 또 나오면 레벨 업! (최대 ${PET_MAX})</small>
         <button class="btn gold" id="eggGo">알 깨기 · ${ICO_G}${PET_EGG.cost}</button></div>
@@ -439,9 +451,11 @@ async function result(unit, r, st) {
   const prac = practiceOf(unit.id);
   const coins = Math.round((r.coins + r.firstOk * 10 + (r.clear ? 50 : 0)) * st.coinMul * (prac ? PRACTICE_COIN : 1));
   const sg = S.stages[unit.id] || (S.stages[unit.id] = { best: 0, stars: 0, plays: 0 });
-  const newStars = Math.max(0, stars - (sg.stars || 0)), gems = prac ? 0 : newStars * 2;
+  // 🐾 펫 보물 줍기: 번 코인의 gift% 더, gem% 확률로 보석 1개(연습 모드는 보석 없음)
+  const pt = curPet(), petCoins = pt ? Math.round(coins * pt.gift / 100) : 0, petGemGot = pt && !prac && Math.random() * 100 < pt.gem ? 1 : 0;
+  const newStars = Math.max(0, stars - (sg.stars || 0)), gems = (prac ? 0 : newStars * 2) + petGemGot;
   sg.plays++; sg.best = Math.max(sg.best, r.score); sg.stars = Math.max(sg.stars || 0, stars); if (pass) sg.pass = true;
-  S.coins += coins; S.gems += gems;
+  S.coins += coins + petCoins; S.gems += gems;
   if (!prac) { S.day.ok += r.firstOk; S.day.jelly += r.jellies; S.day.fever += r.fevers; if (pass) S.day.pass++; }
   S.stats.runs++; const newBest = !prac && r.score > S.stats.best; if (!prac) S.stats.best = Math.max(S.stats.best, r.score);
   save();
@@ -458,6 +472,7 @@ async function result(unit, r, st) {
     <p class="score res">${r.score.toLocaleString()}${newBest ? ' <span class="new">최고!</span>' : ''}</p></div></div>
     <div class="resGrid"><span>한 번에 맞힌 문제<b>${r.firstOk} / ${r.total}</b></span><span>가장 긴 연속 정답<b>${r.maxCombo}</b></span><span>먹은 젤리<b>${r.jellies}</b></span><span>피버 타임<b>${r.fevers}번</b></span></div>
     <div class="gain"><span>${ICO_C}+${coins}</span>${gems ? `<span>${ICO_G}+${gems}</span>` : ''}${mkl && mkl.got ? `<span>${sp('u27', 24)}+${mkl.got} MKL</span>` : ''}${tix ? `<span>${tixIco(vil)} ${FAMS[vil].short} 티켓 +${tix}</span>` : ''}</div>
+    ${pt ? `<p class="petGift">${sp(pt.spr, 34)}<span><b>${pt.name}</b> 응원 점수 +${(r.cheer || 0).toLocaleString()} · 코인 ${ICO_C}+${petCoins} 주워 왔어요${petGemGot ? ` · 보석 ${ICO_G}+1 발견!` : ''}</span></p>` : ''}
     ${tix ? `<p class="hint">${FAMS[vil].icon} ${FAMS[vil].name} 뽑기에서 친구를 만나 봐요!</p>` : pass && !prac ? '<p class="hint">이 단원 티켓은 오늘 다 받았어요. 다른 원정도 떠나 봐요!</p>' : ''}
     ${prac ? `<p class="prac">🧪 ${PRACTICE_MSG()}</p>` : ''}
     ${pass ? '' : `<p class="hint">한 번에 ${PASS_OK}개를 맞히고 결승선에 닿으면 단원 통과예요.</p>`}

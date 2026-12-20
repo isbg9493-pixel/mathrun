@@ -151,7 +151,9 @@ export const MAX_UP = 10;
 // 보석으로 '펫 알'을 깨서 만나고, 같은 펫이 또 나오면 레벨 업(최대 PET_MAX). kind 는 run.js 의 petTick 이 읽는다
 //   every 가 있으면 그 초마다 한 번 도와줌(magnet 자석 v초 · heal 체력 +v · gauge 스킬 게이지 +v · shield 방패 · bomb 앞 장애물 부수기)
 //   없으면 늘 켜진 능력(coin 코인 +v% · score 젤리 점수 +v% · fever 피버 +v초)
-const PT = (id, name, spr, rar, kind, base, per, every, text) => ({ id, name, spr, rar, kind, base, per, every, text });
+// flip: 그림이 왼쪽을 보고 있어 뒤집어야 달리는 쪽(오른쪽)을 보는 펫(2026-12-20 — 고양이·강아지·얼음 요정)
+const FLIP = new Set(['p01', 'p02', 'p07']);
+const PT = (id, name, spr, rar, kind, base, per, every, text) => ({ id, name, spr, rar, kind, base, per, every, text, flip: FLIP.has(id) });
 export const PETS = [
   PT('p01', '줄무늬 아기 고양이', 'k29', 1, 'magnet', 2.5, 0.5, 12, (v) => `12초마다 ${v}초 동안 젤리를 끌어와요`),
   PT('p02', '하얀 강아지 뭉치',   'k30', 1, 'coin',   10,  4,   0,  (v) => `코인 +${v}%`),
@@ -167,6 +169,12 @@ export const PETS = [
 export const PET = Object.fromEntries(PETS.map((p) => [p.id, p]));
 export const PET_MAX = 5;
 export const PET_EGG = { cost: 30, rate: { 1: 55, 2: 30, 3: 12, 4: 3 }, dupMax: 10 };   // 다 키운 펫이 또 나오면 보석 10개로
+// 🐾 모든 펫의 공통 능력(2026-12-20, 게임 결과에 영향): 정답 응원 = 한 번에 맞힌 문제마다 점수 +cheer,
+// 보물 줍기 = 끝나면 그 판에 번 코인의 gift% 를 더 주고, gem% 확률로 보석 1개(연습 모드는 보석 없음).
+// 레벨·등급이 높을수록 커진다. 문제를 맞혀야 커지는 응원이 가장 큰 몫 — 펫이 공부를 대신하지 않게
+export const petCheer = (p, lv) => 20 + 10 * (lv - 1) + 15 * (p.rar - 1);
+export const petGift = (p, lv) => 4 + 2 * (lv - 1) + 3 * (p.rar - 1);
+export const petGem = (p, lv) => 3 * p.rar + 2 * (lv - 1);
 export const petVal = (p, lv) => Math.round((p.base + p.per * (lv - 1)) * 10) / 10;
 
 // 옷장(의상)은 2026-12-17 에 없앴다 — 관절 친구는 부위가 움직여 모자·망토를 맞춰 붙일 수 없어서. 예전에 산 옷은 보석으로 돌려준다(store.js)

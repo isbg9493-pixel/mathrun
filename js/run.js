@@ -260,6 +260,8 @@ function judge(op, btn, tx, ty) {
     G.log[G.qi] = { id: q.id || q.type, text: q.text, answer: q.answer, first, tries: G.tries + 1 };
     G.done++;
     if (first) {
+      // 🐾 펫 정답 응원: 한 번에 맞히면 펫이 점수를 더 줌(펫 레벨·등급만큼)
+      if (G.o.pet && G.o.pet.cheer) { G.score += G.o.pet.cheer; G.cheer = (G.cheer || 0) + G.o.pet.cheer; G.petGlow = 0.6; floatText(PX - 92, G.p.pety - 150, '🐾 응원 +' + G.o.pet.cheer, '#ffd8a8', 22); }
       G.firstOk++; G.combo++; G.sp = Math.min(100, G.sp + 30 * (G.st.gaugeMul || 1)); G.maxCombo = Math.max(G.maxCombo, G.combo);
       const bonus = Math.max(0, Math.round(300 - G.askT * 20)), pts = 500 + bonus + G.combo * 50;
       G.score += pts; floatText(tx, ty - 70, '+' + pts, '#ffe066', 30);
@@ -453,7 +455,7 @@ function finish(clear) {
   if (!G || G.ended) return;
   G.ended = true;
   $('qcard').classList.remove('show'); $('answers').classList.remove('show');
-  const r = { clear, score: Math.round(G.score), coins: G.coins, jellies: G.jellies, firstOk: G.firstOk, answered: G.done, total: G.qs.length, maxCombo: G.maxCombo, fevers: G.fevers, skills: G.skills, log: G.log };
+  const r = { clear, cheer: G.cheer || 0, score: Math.round(G.score), coins: G.coins, jellies: G.jellies, firstOk: G.firstOk, answered: G.done, total: G.qs.length, maxCombo: G.maxCombo, fevers: G.fevers, skills: G.skills, log: G.log };
   const cb = G.o.onEnd;
   setTimeout(() => { stopRun(); cb(r); }, clear ? 200 : 700);
 }
@@ -558,7 +560,7 @@ function drawPlayer(p, t, fever) {
   if (cos.aura) { ctx.globalAlpha = 0.75 + Math.sin(t * 6) * 0.2; spr(cos.aura, x, y + 10, cos.aura === 'k32' ? 70 : 34); ctx.globalAlpha = 1; }
   // 🐾 펫: 뒤쪽 위에서 둥실둥실 따라온다. 도와줄 때는 반짝
   const pet = G.o.pet;
-  if (pet) { const py = p.pety - 92 - Math.sin(t * 4) * 8, px = x - 92 + Math.sin(t * 2.3) * 6; if (G.petGlow > 0) burst(px, py - 20, '#ffe066', 1); spr(pet.spr, px, py, 54, { rot: Math.sin(t * 3) * 0.06 }); }
+  if (pet) { const py = p.pety - 92 - Math.sin(t * 4) * 8, px = x - 92 + Math.sin(t * 2.3) * 6; if (G.petGlow > 0) burst(px, py - 20, '#ffe066', 1); spr(pet.spr, px, py, 54, { rot: Math.sin(t * 3) * 0.06, flip: pet.flip }); }
   // 그림자
   ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(x, (p.on ? GY - p.on.up : GY) + 8, 30, 8, 0, 0, 6.3); ctx.fill();
   if (G.dashT > 0 || fever) for (let i = 1; i <= 3; i++) spr(body, x - i * 26, y + 4, hh, { alpha: 0.22 - i * 0.05 });

@@ -123,6 +123,9 @@ b, strong { font-weight: 800; }
 .hx.hat { transform: translateX(-46%) rotate(-6deg); }
 .hx.back { transform: translateX(-62%); opacity: .95; }
 .hx.pet { bottom: 0; left: -10%; }
+.hx.pet.flip > i { transform: scaleX(-1); }   /* 왼쪽을 보는 펫 그림 → 달리는 쪽(오른쪽)으로 */
+.petGift { display: flex; align-items: center; gap: 8px; justify-content: center; margin: 6px auto; padding: 6px 12px; width: fit-content; background: #fff4d6; border: 3px solid var(--ink, #2b1747); border-radius: 14px; font-size: 15px; }
+.petAll { display: block; margin-top: 6px; color: #7a4b00; font-weight: 700; }
 .hx.aura { bottom: -6%; opacity: .85; }
 
 /* ───── 창: 밤하늘 위로 끌어올린 종이 서랍 ───── */
