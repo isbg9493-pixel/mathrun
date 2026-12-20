@@ -167,20 +167,105 @@ export function pauseRun(v) { if (G) G.paused = !!v; }
 export const runActive = () => !!G && !G.ended;
 window.__run = () => G;   // 점검용
 
+// ───────── 🎬 로비 배경 달리기(2026-12-20) ─────────
+// 로비에 가만히 있으면 무작위 스테이지에서 지금 친구가 저절로 달린다(쿠키런 대기 화면처럼). 문제·HUD·소리·점수 없음.
+// 그리기는 달리기 한 판과 같은 render() 를 쓰고 움직임만 demoUpdate 가 대신한다(바위는 저절로 점프, 매달린 것은 슬라이드,
+// 몇 초마다 고유 스킬 이펙트). 화면을 누르면 점프. startRun 은 stopRun 으로 이걸 끄고, 창(page)으로 가면 stopDemo.
+const DEMO_PAT = ['line', 'arc', 'rock', 'hang', 'item', 'line', 'arc', 'rock', 'hang'];
+let demoFloor = () => 120;
+function demoFit() {
+  const r = cv.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const asp = r.width / r.height;
+  W = Math.max(360, 560 * asp); H = W / asp;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  scale = cv.width / W;
+  GY = H - Math.max(70, (demoFloor() + 14) * W / r.width);   // 아래 메뉴 바로 위가 땅
+  PX = Math.max(110, W * 0.36);
+  if (G && G.p.ground) G.p.y = G.p.pety = GY;
+}
+export function startDemo(canvas, o) {
+  stopRun();
+  cv = canvas; ctx = cv.getContext('2d');
+  if (o.floor) demoFloor = o.floor;
+  demoFit();
+  G = {
+    o: { cos: {}, ...o }, demo: true, st: { maxHp: 100, jumps: 2, shields: 0 }, qs: [], done: 0, hp: 100,
+    phase: 'run', t: 0, ts: 1, cam: 0, speed: 330, spawnX: W * 0.8, objs: [], parts: [], lastPat: '',
+    feverT: 0, dashT: 0, boostT: 0, boostCd: 0, inv: 0, magnetT: 0, shields: 0, theme: (o.themeIdx || 0) % THEMES.length, flash: 0, shake: 0,
+    p: { y: GY, vy: 0, ground: true, jumps: 0, slide: false, ox: 0, land: 0, pety: GY }, leap: null, goal: null,
+    efx: [], bshots: [], boss: null, lines: [], el: ELEMENTS[o.el] || ELEMENTS.light, flyT: 0, giantT: 0, nextFx: 4 + Math.random() * 3,
+  };
+  let last = performance.now();
+  const loop = (now) => {
+    raf = requestAnimationFrame(loop);
+    const dt = Math.min(0.033, (now - last) / 1000); last = now;
+    if (!G || !G.demo) return;
+    demoUpdate(dt); render();
+  };
+  raf = requestAnimationFrame(loop);
+}
+export function stopDemo() { if (G && G.demo) stopRun(); }
+export function demoTap() {
+  const p = G && G.demo ? G.p : null; if (!p || p.jumps >= 2) return;
+  p.vy = p.jumps ? JUMP2 : JUMP1; p.jumps++; p.ground = false; p.slide = false;
+  for (let i = 0; i < 5; i++) part(PX + rnd(-14, 14), p.y, rnd(-60, 60), rnd(-40, 20), 0.35, '#fff', 5);
+}
+function demoUpdate(dt) {
+  G.t += dt;
+  const p = G.p;
+  for (const k of ['dashT', 'inv', 'flash', 'shake']) if (G[k] > 0) G[k] -= dt;
+  G.ts += ((G.dashT > 0 ? 1.6 : 1) - G.ts) * Math.min(1, dt * 4);
+  G.cam += G.speed * G.ts * dt;
+  while (G.spawnX < G.cam + W + 300) { let k = pick(DEMO_PAT); if (k === G.lastPat) k = pick(DEMO_PAT); G.lastPat = k; G.spawnX += PAT[k](G.spawnX) + rnd(60, 160); }
+  // 저절로 피하기: 가장 가까운 바위는 점프(꼭대기에서 넘도록 미리), 매달린 것은 슬라이드
+  const px = G.cam + PX;
+  let near = null;
+  for (const o of G.objs) if ((o.k === 'obs' || o.k === 'hang') && !o.hit && o.x + (o.w || 40) / 2 > px - 20 && (!near || o.x < near.x)) near = o;
+  const d = near ? near.x - px : 1e9;
+  if (near && near.k === 'obs' && p.ground && d < 108 * G.ts + 14) { p.vy = JUMP1; p.ground = false; p.jumps = 1; }
+  p.slide = p.ground && !!near && near.k === 'hang' && d < 150 * G.ts && d > -50;
+  if (G.dashT > 0 && near && d < 60) { near.hit = true; near.fly = 1; burst(near.x - G.cam, GY - near.up - 30, G.el.c[2], 12); }
+  if (!p.ground) {
+    p.vy += GRAV * dt; p.y += p.vy * dt;
+    if (p.y >= GY) { p.y = GY; p.vy = 0; p.ground = true; p.jumps = 0; p.land = 0.1; }
+  }
+  if (p.land > 0) p.land -= dt;
+  p.pety += (p.y - p.pety) * Math.min(1, dt * 7);
+  // 몇 초마다 고유 스킬 뽐내기(속성 이펙트 + 빨리 달리기)
+  G.nextFx -= dt;
+  if (G.nextFx <= 0 && p.ground) { skillFx(); G.flash = 0.12; G.dashT = 2.2; G.inv = 2.4; G.nextFx = rnd(9, 13); }
+  // 젤리·코인·별·아이템은 닿으면 사라짐(점수 없음)
+  for (const o of G.objs) {
+    const sx = o.x - G.cam, oy = GY - o.up;
+    if (o.fly) { o.x += 900 * dt; o.up += 700 * dt; continue; }
+    if ((o.k === 'jelly' || o.k === 'coin' || o.k === 'star' || o.k === 'item') && Math.abs(sx - PX) < 34 && oy > p.y - (p.slide ? 70 : 130) && oy < p.y + 20) {
+      o.dead = true;
+      if (o.k !== 'jelly') burst(sx, oy - 20, o.k === 'coin' ? '#ffd43b' : '#fff', o.k === 'item' ? 12 : 5);
+    }
+  }
+  G.objs = G.objs.filter((o) => !o.dead && o.x - G.cam > -300 && o.up < 900);
+  for (const q of G.parts) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; if (!q.txt) q.vy += 500 * dt; }
+  G.parts = G.parts.filter((q) => q.t < q.life);
+  for (const e of G.efx) { e.t += dt; e.x += (e.vx || 0) * dt; e.y += (e.vy || 0) * dt; if (e.g) e.vy += e.g * dt; e.r = (e.r || 0) + (e.vr || 0) * dt; }
+  G.efx = G.efx.filter((e) => e.t < e.life);
+}
+
 // ───────── 조작 ─────────
 function jump() {
-  if (!G || G.paused || G.phase !== 'run') return;
+  if (!G || G.demo || G.paused || G.phase !== 'run') return;
   const p = G.p;
   if (p.jumps >= G.st.jumps) return;
   p.vy = p.jumps === 0 ? JUMP1 : JUMP2; p.jumps++; p.ground = false; p.slide = false;
   sfx.jump();
   for (let i = 0; i < 5; i++) part(PX + rnd(-14, 14), p.y, rnd(-60, 60), rnd(-40, 20), 0.35, '#fff', 5);
 }
-function slide(on) { if (!G || G.paused) return; if (on && G.phase === 'run' && !G.p.slide) sfx.slide(); G.p.wantSlide = !!on; }
+function slide(on) { if (!G || G.demo || G.paused) return; if (on && G.phase === 'run' && !G.p.slide) sfx.slide(); G.p.wantSlide = !!on; }
 
 // 💨 대시: 0.9초 동안 1.9배로 달리며 장애물을 부숨. 쿨타임 5초
 function dashGo() {
-  if (!G || G.paused || G.phase !== 'run' || G.boostCd > 0 || G.leap) return;
+  if (!G || G.demo || G.paused || G.phase !== 'run' || G.boostCd > 0 || G.leap) return;
   if (G.boss && !(G.dashHitT > 0)) { G.dashHitT = 1.2; bossHit(BOSS.dash, PX + G.p.ox + 40, G.p.y - 50, '대시 베기!'); }   // 보스에게는 1.2초에 한 번만
   G.boostT = DASH_T; G.boostCd = DASH_CD; G.shake = 0.12;
   sfx.slide();
@@ -188,7 +273,7 @@ function dashGo() {
 }
 // 직업 특수 스킬
 function useSkill() {
-  if (!G || G.paused || G.phase !== 'run' || G.sp < 100 || !G.o.job) return;
+  if (!G || G.demo || G.paused || G.phase !== 'run' || G.sp < 100 || !G.o.job) return;
   const j = G.o.job, p = G.p, st = G.st;
   G.sp = 0; G.skills++; G.flash = 0.35; sfx.fever();
   skillFx();
@@ -443,7 +528,7 @@ export function bindControls() {
     else if (/^(Digit|Numpad)[1-4]$/.test(e.code) && G.phase === 'ask') { const b = $('answers').children[+e.code.slice(-1) - 1]; if (b) b.click(); }
   });
   window.addEventListener('keyup', (e) => { if (e.code === 'ArrowDown' || e.code === 'KeyS') slide(false); });
-  window.addEventListener('resize', fit);
+  window.addEventListener('resize', () => (G && G.demo ? demoFit() : fit()));
   document.addEventListener('visibilitychange', () => { if (document.hidden && G && !G.ended && G.o.onHide) G.o.onHide(); });
 }
 

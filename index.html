@@ -11,7 +11,7 @@
 <link rel="icon" href="data:,">
 <link rel="preload" href="fonts/display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/body.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=20261220m">
+<link rel="stylesheet" href="css/style.css?v=20261220n">
 </head>
 <body>
 
@@ -46,31 +46,26 @@
 
 <!-- 로비 -->
 <section id="lobby" class="scr">
+  <!-- 🎬 배경: 무작위 스테이지에서 지금 친구가 저절로 달린다(run.js startDemo). 눌러 보면 점프 -->
+  <canvas id="lobbyCv" aria-hidden="true"></canvas>
   <header class="bar">
     <button id="who" class="me"><i class="ic" data-s="u29" data-h="26"></i><span></span></button>
+    <button id="snd" class="round" aria-label="소리 켜기·끄기"></button>
     <span class="grow"></span>
     <span class="pill" id="mklChip" hidden><i class="ic" data-s="u27" data-h="24"></i><b id="mkl">0</b><small>MKL</small></span>
     <span class="pill"><i class="ic" data-s="j21" data-h="24"></i><b id="coins">0</b></span>
     <span class="pill"><i class="ic" data-s="j10" data-h="24"></i><b id="gems">0</b></span>
-    <button id="snd" class="round" aria-label="소리 켜기·끄기"></button>
   </header>
-  <div class="stage">
-    <nav class="rail">
-      <button class="tile" data-go="chars"><i class="ic" data-s="u29" data-h="46"></i><span>캐릭터</span></button>
-      <button class="tile" data-go="upgrade"><i class="ic" data-s="u08" data-h="46"></i><span>강화</span></button>
-      <button class="tile" data-go="pet"><i class="ic" data-s="k30" data-h="40"></i><span>펫</span></button>
-    </nav>
-    <div class="hero">
-      <div class="nameplate"><b id="heroName"></b><small id="heroJob"></small></div>
-      <div class="pedestal"><div id="hero"></div></div>
-      <button id="go" class="btn play">달리기!</button>
-    </div>
-    <nav class="rail">
-      <button class="tile hot" data-go="gacha"><i class="ic" data-s="j46" data-h="46"></i><span>뽑기</span><em id="dotGacha" class="dot" hidden></em></button>
-      <button class="tile" data-go="mission"><i class="ic" data-s="u05" data-h="46"></i><span>미션</span><em id="dotMission" class="dot" hidden></em></button>
-      <button class="tile" data-go="rank"><i class="ic" data-s="u31" data-h="46"></i><span>랭킹</span></button>
-    </nav>
-  </div>
+  <div class="nameplate lobbyName"><b id="heroName"></b><small id="heroJob"></small><small id="stageName" class="where"></small></div>
+  <nav class="dock">
+    <button class="tile" data-go="chars"><i class="ic" data-s="u29" data-h="46"></i><span>캐릭터</span></button>
+    <button class="tile" data-go="upgrade"><i class="ic" data-s="u08" data-h="46"></i><span>강화</span></button>
+    <button class="tile" data-go="pet"><i class="ic" data-s="k30" data-h="40"></i><span>펫</span></button>
+    <button id="go" class="btn play">달리기!</button>
+    <button class="tile hot" data-go="gacha"><i class="ic" data-s="j46" data-h="46"></i><span>뽑기</span><em id="dotGacha" class="dot" hidden></em></button>
+    <button class="tile" data-go="mission"><i class="ic" data-s="u05" data-h="46"></i><span>미션</span><em id="dotMission" class="dot" hidden></em></button>
+    <button class="tile" data-go="rank"><i class="ic" data-s="u31" data-h="46"></i><span>랭킹</span></button>
+  </nav>
 </section>
 
 <!-- 공통 창(단원 고르기·뽑기·캐릭터·강화·옷장·미션·랭킹) -->
@@ -118,7 +113,7 @@
 <div id="toast" role="status"></div>
 
 <!-- 캐시 막기(2026-12-20): main.js 만 ?v 를 달면 그 안에서 부르는 rig.js·data.js 등은 예전 것이 남아(아이패드·GitHub Pages 캐시) 고친 게 안 보였다. 모든 모듈에 같은 ?v 를 붙인다 — 버전은 이 파일 안 모든 ?v 를 함께 올림 -->
-<script type="importmap">{"imports":{"./js/atlas.js":"./js/atlas.js?v=20261220m","./js/boss.js":"./js/boss.js?v=20261220m","./js/config.js":"./js/config.js?v=20261220m","./js/data.js":"./js/data.js?v=20261220m","./js/engine.js":"./js/engine.js?v=20261220m","./js/hub.js":"./js/hub.js?v=20261220m","./js/rank.js":"./js/rank.js?v=20261220m","./js/rig.js":"./js/rig.js?v=20261220m","./js/rigs.js":"./js/rigs.js?v=20261220m","./js/run.js":"./js/run.js?v=20261220m","./js/sfx.js":"./js/sfx.js?v=20261220m","./js/store.js":"./js/store.js?v=20261220m"}}</script>
-<script type="module" src="js/main.js?v=20261220m"></script>
+<script type="importmap">{"imports":{"./js/atlas.js":"./js/atlas.js?v=20261220n","./js/boss.js":"./js/boss.js?v=20261220n","./js/config.js":"./js/config.js?v=20261220n","./js/data.js":"./js/data.js?v=20261220n","./js/engine.js":"./js/engine.js?v=20261220n","./js/hub.js":"./js/hub.js?v=20261220n","./js/rank.js":"./js/rank.js?v=20261220n","./js/rig.js":"./js/rig.js?v=20261220n","./js/rigs.js":"./js/rigs.js?v=20261220n","./js/run.js":"./js/run.js?v=20261220n","./js/sfx.js":"./js/sfx.js?v=20261220n","./js/store.js":"./js/store.js?v=20261220n"}}</script>
+<script type="module" src="js/main.js?v=20261220n"></script>
 </body>
 </html>

@@ -98,22 +98,34 @@ b, strong { font-weight: 800; }
 .me { white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 18px 0 8px; border-radius: 999px; background: var(--cloud); border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--ink); font-family: var(--fd); font-size: 1.1rem; }
 .me:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
 
-/* ───── 로비: 가운데 무대가 이 앱의 얼굴 ───── */
-.stage { flex: 1; min-height: 0; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 2vw; padding: 0 3vw calc(16px + var(--sab)); }
+/* ───── 로비(2026-12-20 새 판): 화면 전체가 달리는 무대, 재화는 오른쪽 위, 메뉴는 모두 아래 독 ───── */
+#lobbyCv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; touch-action: manipulation; }
+#lobby > .bar { pointer-events: none; } #lobby > .bar > * { pointer-events: auto; }
+#lobby > .bar .pill { background: rgba(24, 10, 52, .72); }
+.lobbyName { position: relative; z-index: 2; margin-top: 2px; pointer-events: none; }
+.lobbyName small.where { background: rgba(255, 255, 255, .88); color: var(--ink); }
+.dock { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; justify-content: center; gap: 14px; padding: 26px 16px calc(14px + var(--sab)); background: linear-gradient(rgba(24, 10, 52, 0), rgba(24, 10, 52, .55) 45%, rgba(24, 10, 52, .75)); }
+.dock .tile { width: 92px; height: 92px; border-radius: 26px; }
+.dock .tile span { font-size: .98rem; }
+.dock .btn.play { margin: 0 8px 4px; }
 .rail { display: flex; flex-direction: column; gap: 18px; }
 .tile { position: relative; width: 104px; height: 104px; border-radius: 28px; background: linear-gradient(#fff 0%, var(--lilac) 100%); border: 4px solid var(--ink); box-shadow: 0 7px 0 var(--ink), inset 0 -5px 0 rgba(91, 60, 170, .14); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .tile span { font-family: var(--fd); font-size: 1.05rem; }
 .tile:active { transform: translateY(5px); box-shadow: 0 2px 0 var(--ink); }
 .tile.hot { background: linear-gradient(#fff3a8, var(--lemon)); }
-.hero { display: flex; flex-direction: column; align-items: center; min-height: 0; }
 .nameplate { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .nameplate b { font-family: var(--fd); font-weight: 400; font-size: clamp(1.4rem, 3.2vw, 2.1rem); color: #fff; text-shadow: var(--stroke), 0 5px 0 var(--ink); }
 .nameplate small { background: var(--ink); color: var(--lemon); padding: 4px 14px; border-radius: 999px; font-size: .85rem; font-weight: 800; }
 .nameplate small:empty { display: none; }
-.pedestal { position: relative; z-index: 0; margin: 8px 0 30px; padding: 0 30px; }
-.pedestal::before { content: ''; position: absolute; z-index: -1; left: 50%; bottom: -16px; width: 270px; height: 62px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, #ffe98a, #ffbe3b 60%, #c9790f 100%); border: 4px solid var(--ink); box-shadow: 0 8px 0 var(--ink); }
-.pedestal::after { content: ''; position: absolute; z-index: -2; left: 50%; bottom: 0; width: 380px; height: 300px; transform: translateX(-50%); background: radial-gradient(closest-side, rgba(255, 233, 150, .4), transparent); pointer-events: none; }
-#hero { position: relative; }
+@media (max-width: 900px) { .dock { gap: 8px; } .dock .tile { width: 76px; height: 76px; border-radius: 22px; } .dock .tile i { zoom: .8; } .dock .tile span { font-size: .85rem; } .dock .btn.play { padding: 0 30px; } }
+/* 폰 세로: '달리기!'는 한 줄 통째로 위에, 메뉴 6개는 그 아래 한 줄 */
+@media (max-width: 640px) {
+  .dock { flex-wrap: wrap; gap: 6px; padding: 20px 8px calc(10px + var(--sab)); }
+  .dock .btn.play { order: -1; flex: 1 1 100%; margin: 0 4px 6px; }
+  .dock .tile { flex: 1 1 0; min-width: 0; width: auto; height: 64px; border-radius: 18px; border-width: 3px; box-shadow: 0 5px 0 var(--ink); }
+  .dock .tile i { zoom: .62; } .dock .tile span { font-size: .72rem; }
+  #lobby > .bar .me span { max-width: 5.5em; overflow: hidden; text-overflow: ellipsis; }
+}
 
 /* 의상 입힌 캐릭터 */
 .heroBox { position: relative; margin: 0 auto; }
@@ -209,9 +221,6 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink);
 #modalBody .cards3 { grid-template-columns: repeat(4, 1fr); }
 
 @media (max-width: 680px) {
-  .stage { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; gap: 10px; }
-  .stage .rail { flex-direction: row; justify-content: center; gap: 12px; }
-  .stage .hero { order: 1; } .stage .rail { order: 2; }
   .tile { width: 80px; height: 80px; border-radius: 22px; } .tile span { font-size: .85rem; }
   .btn.play { font-size: 1.7rem; min-height: 64px; padding: 0 40px; }
   .closet { flex-direction: column; } .closet .preview { position: static; width: 100%; }

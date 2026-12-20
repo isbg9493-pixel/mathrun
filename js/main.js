@@ -7,7 +7,7 @@ const VQ = new URL(import.meta.url).search;   // 관절 친구 그림도 같은 
 let rigLoaded = false; rigReady.then(() => { rigLoaded = true; });
 import { loadEngine, units, drill, pretty } from './engine.js';
 import { HUB, connect, login, hasPin, logout, balance, earnPass, postRunLog } from './hub.js';
-import { atlasReady, startRun, stopRun, pauseRun, bindControls } from './run.js';
+import { atlasReady, startRun, stopRun, pauseRun, bindControls, startDemo, stopDemo, demoTap } from './run.js';
 import { rankOn, postScore, topScores } from './rank.js';
 import { sfx, unlock, setSound } from './sfx.js';
 import { VERSION } from './config.js';
@@ -178,10 +178,19 @@ function lobbyDraw() {
   $('who').querySelector('span').textContent = HUB.name || '손님';
   $('heroName').textContent = c ? c.name : '';
   $('heroJob').innerHTML = c ? `${starRow(starOf(c.id))} Lv.${S.chars[c.id].lv} · ${FAMS[c.fam].icon} ${(ELEMENTS[c.el] || {}).icon || ''} ${JOBS[c.job].name} · ${JOBS[c.job].skill}` : '';
-  const hh = Math.max(150, Math.min(300, Math.round(window.innerHeight * 0.34)));
-  $('hero').innerHTML = c ? heroHTML(c.id, petOn(), hh) : '';
   top();
+  lobbyRun(c);
 }
+// 🎬 로비 배경(2026-12-20): 들어올 때마다 무작위 스테이지에서 지금 친구(+펫)가 저절로 달린다
+let lobbyTh = -1;
+function lobbyRun(c) {
+  if (!c || !$('lobby').classList.contains('on')) return;
+  let th = Math.floor(Math.random() * THEMES.length); if (th === lobbyTh) th = (th + 1) % THEMES.length; lobbyTh = th;
+  $('stageName').textContent = '🗺️ ' + THEMES[th].name;
+  const pet = curPet();
+  startDemo($('lobbyCv'), { ch: c.id, run: c.run, rig: c.rig, el: c.el, job: JOBS[c.job], pet: pet ? { spr: pet.spr, flip: pet.flip } : null, themeIdx: th, floor: () => $('lobby').querySelector('.dock').offsetHeight });
+}
+$('lobbyCv').onpointerdown = () => { unlock(); demoTap(); };
 function lobby(first) {
   rollDay(); show('lobby'); lobbyDraw();
   if (first) {
@@ -204,7 +213,7 @@ $('who').onclick = () => {
 const PAGES = { stage: ['어디를 달릴까?', pgStage], gacha: ['캡슐 뽑기', pgGacha], chars: ['캐릭터', pgChars], upgrade: ['강화', pgUpgrade], pet: ['펫', pgPet], mission: ['오늘의 미션', pgMission], rank: ['이번 주 랭킹', pgRank] };
 let pageNow = '';
 function page(name) {
-  pageNow = name; show('page');
+  pageNow = name; stopDemo(); show('page');
   $('pgTitle').textContent = PAGES[name][0];
   const body = $('pgBody'); body.onclick = null; body.innerHTML = '';
   PAGES[name][1](body); paint(body); top();
