@@ -157,7 +157,7 @@ export function startRun(o) {
     raf = requestAnimationFrame(loop);
     const dt = Math.min(0.033, (now - last) / 1000); last = now;
     if (!G) return;
-    if (!G.paused) update(dt);
+    if (!G.paused) { if (G.stop > 0) G.stop -= dt; else update(dt); }   // 멈칫 프레임 동안은 그리기만
     render();
   };
   raf = requestAnimationFrame(loop);
@@ -228,10 +228,10 @@ function demoUpdate(dt) {
   const d = near ? near.x - px : 1e9;
   if (near && near.k === 'obs' && p.ground && d < 108 * G.ts + 14) { p.vy = JUMP1; p.ground = false; p.jumps = 1; }
   p.slide = p.ground && !!near && near.k === 'hang' && d < 150 * G.ts && d > -50;
-  if (G.dashT > 0 && near && d < 60) { near.hit = true; near.fly = 1; burst(near.x - G.cam, GY - near.up - 30, G.el.c[2], 12); }
+  if (G.dashT > 0 && near && d < 60) { near.hit = true; near.fly = 1; burst(near.x - G.cam, GY - near.up - 30, G.el.c[2], 12); debris(near.x - G.cam, GY - near.up - 30); }
   if (!p.ground) {
     p.vy += GRAV * dt; p.y += p.vy * dt;
-    if (p.y >= GY) { p.y = GY; p.vy = 0; p.ground = true; p.jumps = 0; p.land = 0.1; }
+    if (p.y >= GY) { if (p.vy > 650) dust(PX + p.ox, GY); p.y = GY; p.vy = 0; p.ground = true; p.jumps = 0; p.land = 0.1; }
   }
   if (p.land > 0) p.land -= dt;
   p.pety += (p.y - p.pety) * Math.min(1, dt * 7);
@@ -248,7 +248,7 @@ function demoUpdate(dt) {
     }
   }
   G.objs = G.objs.filter((o) => !o.dead && o.x - G.cam > -300 && o.up < 900);
-  for (const q of G.parts) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; if (!q.txt) q.vy += 500 * dt; }
+  for (const q of G.parts) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; if (!q.txt) q.vy += (q.g ?? 500) * dt; if (q.vr) q.r += q.vr * dt; }
   G.parts = G.parts.filter((q) => q.t < q.life);
   for (const e of G.efx) { e.t += dt; e.x += (e.vx || 0) * dt; e.y += (e.vy || 0) * dt; if (e.g) e.vy += e.g * dt; e.r = (e.r || 0) + (e.vr || 0) * dt; }
   G.efx = G.efx.filter((e) => e.t < e.life);
@@ -278,14 +278,14 @@ function useSkill() {
   if (!G || G.demo || G.paused || G.phase !== 'run' || G.sp < 100 || !G.o.job) return;
   const j = G.o.job, p = G.p, st = G.st;
   G.sp = 0; G.skills++; G.flash = 0.35; sfx.fever();
-  skillFx();
+  skillFx(); hitStop(0.08);
   if (G.boss) bossHit(BOSS.skill, PX + p.ox + 40, p.y - 60, j.skill + '!');
   floatText(W / 2, H * 0.45, j.skill + '!', '#ffe066', 46);
   const ahead = (o) => (o.k === 'obs' || o.k === 'hang') && !o.hit && o.x - G.cam > PX - 40 && o.x - G.cam < W + 500;
   if (j.kind === 'dash') { G.dashT = j.v; G.inv = Math.max(G.inv, j.v + 0.4); }
   else if (j.kind === 'convert') G.objs.forEach((o) => { if (ahead(o)) { burst(o.x - G.cam, GY - o.up - 30, '#ffe066', 10); o.k = 'star'; o.up = 44; } });
   else if (j.kind === 'burst' || j.kind === 'boom') {
-    G.objs.forEach((o) => { if (ahead(o)) { o.hit = true; o.fly = 1; G.score += 150; G.coins += 3; burst(o.x - G.cam, GY - o.up - 30, j.kind === 'boom' ? '#ff922b' : '#fff', 14); } });
+    G.objs.forEach((o) => { if (ahead(o)) { o.hit = true; o.fly = 1; G.score += 150; G.coins += 3; burst(o.x - G.cam, GY - o.up - 30, j.kind === 'boom' ? '#ff922b' : '#fff', 14); debris(o.x - G.cam, GY - o.up - 30); } });
     if (j.kind === 'burst') G.magnetT = Math.max(G.magnetT, j.v); else { G.dashT = j.v; G.inv = Math.max(G.inv, j.v + 0.4); }
   }
   else if (j.kind === 'shield') G.shields += j.v;
@@ -425,12 +425,12 @@ function bossHit(dmg, fx, fy, label) {
   G.efx.push({ k: 'beam', x: fx, y: fy, x2: b.x - 40, y2: GY - 150 * b.s, t: 0, life: 0.35 });
   b.hp = Math.max(0, b.hp - dmg); b.hitT = 0.3; G.score += Math.round(dmg * 1500);
   floatText(b.x - 30 + rnd(-20, 20), GY - 290 * b.s, label || '-' + Math.round(dmg * 100), '#fff', 30);
-  burst(b.x - 40, GY - 150 * b.s, G.el.c[1], 14); sfx.pop();
+  burst(b.x - 40, GY - 150 * b.s, G.el.c[1], 14); sfx.pop(); hitStop(0.06, 0.15);
   if (b.hp <= 0) bossDown();
 }
 function bossDown() {
   const b = G.boss; b.state = 'dead'; b.deadT = 0; G.bossWin = true; G.bshots = [];
-  G.score += BOSS.score; G.coins += BOSS.coins; sfx.win(); G.flash = 0.5; G.flashC = b.el.c[2]; G.shake = 0.6;
+  G.score += BOSS.score; G.coins += BOSS.coins; sfx.win(); G.flash = 0.5; G.flashC = b.el.c[2]; G.shake = 0.6; hitStop(0.2);
   floatText(W / 2, H * 0.34, '보스를 물리쳤다!', '#ffe066', 48); floatText(W / 2, H * 0.34 + 44, '코인 +' + BOSS.coins, '#ffd43b', 30);
   for (let i = 0; i < 18; i++) addJelly(G.cam + W + 40 + i * 44, 40 + Math.abs(Math.sin(i / 2.5)) * 150, i % 3 ? 'coin' : 'star');
   if (G.qi >= G.qs.length) G.goal = { x: G.cam + W + 1000 };
@@ -549,11 +549,21 @@ function petTick(dt) {
   else if (pet.kind === 'shield') { if (G.shields < 1) { G.shields = 1; floatText(fx, fy, '🐾 방패!', '#91a7ff', 22); } }
   else if (pet.kind === 'bomb') {
     const list = G.objs.filter((o) => (o.k === 'obs' || o.k === 'hang') && !o.hit && o.x - G.cam > PX + 40 && o.x - G.cam < W + 200).sort((a, b) => a.x - b.x).slice(0, pet.v);
-    list.forEach((o) => { o.hit = true; o.fly = 1; G.score += 100; burst(o.x - G.cam, GY - o.up - 30, '#ff922b', 14); });
+    list.forEach((o) => { o.hit = true; o.fly = 1; G.score += 100; burst(o.x - G.cam, GY - o.up - 30, '#ff922b', 14); debris(o.x - G.cam, GY - o.up - 30); });
     if (list.length) { sfx.pop(); floatText(fx, fy, '🐾 펑!', '#ff922b', 24); }
   }
 }
 function burst(x, y, c, n = 12) { for (let i = 0; i < n; i++) { const a = rnd(0, 6.28), v = rnd(80, 320); part(x, y, Math.cos(a) * v, Math.sin(a) * v - 80, rnd(0.4, 0.8), c, rnd(4, 9)); } }
+// ── 손맛(2026-12-21, pixelfx 방식 참고): 멈칫 프레임 + 조각마다 다른 파티클 ──
+// 멈칫: 맞는 순간 게임을 아주 잠깐 멈췄다가 흔든다(그리기는 계속). 겹치면 긴 쪽만.
+function hitStop(sec, shake = 0) { if (!G || G.demo) return; G.stop = Math.max(G.stop || 0, sec); G.shake = Math.max(G.shake, shake); }
+const ROCK_C = ['#8d7b6a', '#6b5b4e', '#b8a898', '#ffd43b'];
+// 파편: 크기·속도·수명·회전이 모두 다른 조각이 앞·위로 튀었다 떨어짐
+function debris(x, y, cols = ROCK_C, n = 9) { for (let i = 0; i < n; i++) { const a = rnd(-2.8, -0.3), v = rnd(160, 460); G.parts.push({ x: x + rnd(-14, 14), y: y + rnd(-14, 14), vx: Math.cos(a) * v + 140, vy: Math.sin(a) * v, t: 0, life: rnd(0.45, 0.9), c: pick(cols), s: rnd(4, 11), sh: 'rock', r: rnd(0, 6.28), vr: rnd(-14, 14), g: 1500 }); } }
+// 흙먼지: 착지할 때 발밑 양옆으로 낮게 번지는 반투명 뭉게
+function dust(x, y, n = 6) { for (let i = 0; i < n; i++) { const dir = i % 2 ? 1 : -1; G.parts.push({ x: x + dir * rnd(4, 14), y: y - rnd(0, 6), vx: dir * rnd(60, 180) - 60, vy: rnd(-50, -10), t: 0, life: rnd(0.35, 0.6), c: 'rgba(255,255,255,.6)', s: rnd(5, 9), sh: 'puff', g: 60 }); } }
+// 반짝: 젤리를 먹을 때 네 갈래 별이 커졌다 작아짐
+function twinkle(x, y, c) { G.parts.push({ x: x + rnd(-8, 8), y: y + rnd(-8, 8), vx: rnd(-30, 30), vy: rnd(-90, -50), t: 0, life: rnd(0.3, 0.45), c, s: rnd(7, 11), sh: 'star', g: 0 }); }
 function floatText(x, y, txt, c = '#fff', s = 26) { part(x, y, 0, -70, 1, c, s, txt); }
 const RAINBOW = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#4dabf7', '#b197fc'];
 
@@ -698,7 +708,7 @@ function update(dt) {
         if (ny >= GY) { ny = GY; landed = true; p.on = null; }
       }
       p.y = ny;
-      if (landed) { p.vy = 0; p.ground = true; p.jumps = 0; p.land = 0.15; }
+      if (landed) { if (p.vy > 650 && run) dust(PX + p.ox, ny); p.vy = 0; p.ground = true; p.jumps = 0; p.land = 0.15; }
     } else if (p.on) {      // 발판 위: 끝에서 떨어지기
       if (Math.abs(PX + p.ox - (p.on.x - G.cam)) > p.on.w / 2 + 14) { p.on = null; p.ground = false; p.vy = 0; p.jumps = Math.max(p.jumps, 1); }
       else p.y = GY - p.on.up;
@@ -742,7 +752,7 @@ function update(dt) {
       const hangTop = o.k === 'hang' ? -1e4 : top;        // 매달린 가시는 위로 쭉 이어진다
       if (Math.abs(px - sx) < hw + 16 && p.y > hangTop + 6 && p.y - ph < bot - 6) {
         if (G.flyT > 0) { /* 하늘에서는 지나간다 */ }
-        else if (fever || dash || G.giantT > 0) { o.hit = true; o.fly = 1; G.score += 100; burst(sx, oy - 30, '#ffd43b', 10); sfx.pop(); }
+        else if (fever || dash || G.giantT > 0) { o.hit = true; o.fly = 1; G.score += 100; burst(sx, oy - 30, '#ffd43b', 10); debris(sx, oy - 30); hitStop(0.03); sfx.pop(); }
         else if (G.inv <= 0) hurt(o);
       }
     } else if (o.k === 'pad' && run && !o.used && Math.abs(px - sx) < 44 && p.ground && !p.on) {
@@ -768,7 +778,7 @@ function update(dt) {
     else down();
   }
   if (G.boss && G.phase !== 'run') { const b = G.boss; b.t += dt; if (b.state === 'dead') { b.deadT += dt; if (b.deadT > 1.6) G.boss = null; } else if (b.state === 'flee') { b.x += 420 * dt; } }
-  for (const q of G.parts) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; if (!q.txt) q.vy += 500 * dt; }
+  for (const q of G.parts) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; if (!q.txt) q.vy += (q.g ?? 500) * dt; if (q.vr) q.r += q.vr * dt; }
   G.parts = G.parts.filter((q) => q.t < q.life);
   for (const e of G.efx) { e.t += dt; e.x += (e.vx || 0) * dt; e.y += (e.vy || 0) * dt; if (e.g) e.vy += e.g * dt; e.r = (e.r || 0) + (e.vr || 0) * dt; }
   G.efx = G.efx.filter((e) => e.t < e.life);
@@ -793,7 +803,7 @@ function collect(o, sx, oy) {
   const mul = (fever ? 2 : 1);
   if (o.k === 'coin') { G.coins += mul; G.score += 5 * mul; if (G.eatN % 2 === 0) sfx.coin(); }
   else { G.score += Math.round((o.k === 'star' ? 50 : 10) * st.jellyMul * mul); sfx.eat(G.eatN); }
-  if (Math.random() < 0.5) part(sx, oy - 18, rnd(-40, 40), -120, 0.4, o.k === 'coin' ? '#ffd43b' : '#ffc9de', 6);
+  if (Math.random() < 0.5) twinkle(sx, oy - 18, o.k === 'coin' ? '#ffd43b' : o.k === 'star' ? '#fff3bf' : '#ffc9de');
 }
 function hurt(o) {
   o.hit = true;
@@ -979,6 +989,9 @@ function render() {
   for (const q of G.parts) {
     const k = 1 - q.t / q.life; ctx.globalAlpha = Math.max(0, k);
     if (q.txt) { ctx.font = '900 ' + q.s + 'px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(20,30,60,.85)'; ctx.strokeText(q.txt, q.x, q.y); ctx.fillStyle = q.c; ctx.fillText(q.txt, q.x, q.y); }
+    else if (q.sh === 'rock') { ctx.globalAlpha = Math.min(1, k * 3); ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.r); const s = q.s; ctx.beginPath(); ctx.moveTo(-s * 0.6, -s * 0.4); ctx.lineTo(s * 0.5, -s * 0.6); ctx.lineTo(s * 0.6, s * 0.4); ctx.lineTo(-s * 0.3, s * 0.6); ctx.closePath(); ctx.fillStyle = q.c; ctx.fill(); ctx.strokeStyle = 'rgba(43,23,71,.6)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore(); }
+    else if (q.sh === 'puff') { ctx.globalAlpha = Math.max(0, k) * 0.8; ctx.fillStyle = q.c; ctx.beginPath(); ctx.arc(q.x, q.y, q.s * (1.6 - k * 0.6), 0, 6.3); ctx.fill(); }
+    else if (q.sh === 'star') { const s = q.s * Math.sin(Math.PI * Math.min(1, q.t / q.life)); ctx.globalAlpha = 1; ctx.fillStyle = q.c; ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283, r = i % 2 ? s * 0.22 : s; i ? ctx.lineTo(q.x + Math.cos(a) * r, q.y + Math.sin(a) * r) : ctx.moveTo(q.x + r, q.y); } ctx.closePath(); ctx.fill(); }
     else { ctx.fillStyle = q.c; ctx.beginPath(); ctx.arc(q.x, q.y, q.s * k, 0, 6.3); ctx.fill(); }
   }
   ctx.globalAlpha = 1;
